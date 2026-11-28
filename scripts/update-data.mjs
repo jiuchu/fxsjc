@@ -1,0 +1,366 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const dataDir = resolve(root, 'public/data');
+const generatedAt = new Date().toISOString();
+const statuses = {};
+
+const missions = [
+  { id: 'voyager1', name: '旅行者 1 号', code: 'VOYAGER 1', agency: 'NASA / JPL', dataset: 'VOYAGER1_HELIO1HR_POSITION', ssc: 'voyager1', color: '#77e4f4', description: '飞越木星与土星后进入日球层顶外，是距离地球最远的人造航天器之一。' },
+  { id: 'voyager2', name: '旅行者 2 号', code: 'VOYAGER 2', agency: 'NASA / JPL', dataset: 'VOYAGER2_HELIO1HR_POSITION', ssc: 'voyager2', color: '#b5a2ff', description: '唯一近距离飞越天王星与海王星的探测器，沿不同方向离开日球层。' },
+  { id: 'newhorizons', name: '新视野号', code: 'NEW HORIZONS', agency: 'NASA / APL', dataset: 'NEW_HORIZONS_HELIO1HR_POSITION', ssc: 'newhorizons', color: '#ffc46b', description: '完成冥王星飞越后继续进入柯伊伯带，当前仍在返回日心位置档案。' },
+  { id: 'psp', name: '帕克太阳探测器', code: 'PARKER SOLAR PROBE', agency: 'NASA / APL', dataset: 'PSP_HELIO1HR_POSITION', ssc: 'parkersp', color: '#ff8f7d', description: '穿过太阳日冕进行原位观测，位置来自小时级日心星历。' },
+  { id: 'juno', name: '朱诺号', code: 'JUNO', agency: 'NASA / JPL', dataset: 'JUNO_HELIO1HR_POSITION', ssc: 'juno', color: '#f5d98b', description: '在木星附近开展极轨科学观测，本页只展示其日心位置。' },
+  { id: 'solarorbiter', name: '太阳轨道飞行器', code: 'SOLAR ORBITER', agency: 'ESA / NASA', dataset: 'SOLO_HELIO1HR_POSITION', ssc: 'solarorbiter', color: '#74e6b1', description: '靠近太阳并逐步提高轨道倾角，用于研究太阳与日球层。' },
+  { id: 'juice', name: '木星冰卫星探测器', code: 'JUICE', agency: 'ESA', dataset: 'JUICE_HELIO1HR_POSITION', ssc: 'juice', color: '#9eb7ff', description: '前往木星系统，计划详细研究木卫二、木卫三与木卫四。' },
+  { id: 'bepicolombo', name: '贝皮科伦坡号', code: 'BEPICOLOMBO', agency: 'ESA / JAXA', dataset: 'BEPICOLOMBO_HELIO1HR_POSITION', ssc: 'bepicolombo', color: '#e8b58c', description: '由 ESA 与 JAXA 合作的水星任务，由多个模块组成。' },
+  { id: 'psyche', name: '灵神星轨道器', code: 'PSYCHE', agency: 'NASA / JPL', dataset: 'PSYCHE_HELIO1HR_POSITION', ssc: 'psyche', color: '#89d8c5', description: '前往金属小行星灵神星，研究其成分与形成历史。' },
+  { id: 'maven', name: 'MAVEN', code: 'MAVEN', agency: 'NASA', dataset: 'MAVEN_HELIO1HR_POSITION', ssc: 'maven', color: '#dd8f9d', description: '研究火星大气逃逸；本页只使用其日心位置数据集。' },
+  { id: 'soho', name: '太阳和日球层天文台', code: 'SOHO', agency: 'ESA / NASA', dataset: 'SOHO_HELIO1HR_POSITION', ssc: 'soho', color: '#8fe1d3', description: '在日地 L1 附近持续观测太阳，位置来自小时级星历。' },
+];
+
+const earthMissions = [
+  { id: 'iss', name: '国际空间站', code: 'ISS', agency: 'NASA / ROSCOSMOS / ESA / JAXA / CSA', ssc: 'iss', color: '#77e4f4', description: '近地轨道载人空间站；轨道由 TLE 与 SSC 星历共同展示。' },
+  { id: 'mms1', name: '磁层多尺度任务 1', code: 'MMS 1', agency: 'NASA', ssc: 'mms1', color: '#b5a2ff', description: '四艘相同航天器组成编队，研究磁层重联。' },
+  { id: 'goes16', name: 'GOES-16', code: 'GOES 16', agency: 'NOAA / NASA', ssc: 'goes16', color: '#74e6b1', description: '地球静止轨道气象卫星，提供西半球观测。' },
+];
+
+async function request(url, options = {}, attempts = 2) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(45000) });
+      if (!response.ok) {
+        const error = new Error(`HTTP ${response.status}`);
+        error.status = response.status;
+        throw error;
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (error.status === 403 || error.status === 404 || attempt === attempts - 1) break;
+    }
+  }
+  throw lastError;
+}
+
+async function fetchJSON(url, options = {}, attempts = 2) {
+  return (await request(url, options, attempts)).json();
+}
+
+async function fetchText(url, options = {}, attempts = 2) {
+  return (await request(url, options, attempts)).text();
+}
+
+async function writeJSON(name, value) {
+  await mkdir(dataDir, { recursive: true });
+  const target = resolve(dataDir, name);
+  const temporary = `${target}.tmp`;
+  await writeFile(temporary, `${JSON.stringify(value)}\n`, 'utf8');
+  await rename(temporary, target);
+}
+
+function typedValue(value) {
+  if (Array.isArray(value) && value.length > 1) return value[1];
+  return value;
+}
+
+function listValue(value) {
+  const inner = typedValue(value);
+  return Array.isArray(inner) ? inner : inner == null ? [] : [inner];
+}
+
+function objectList(value) {
+  return listValue(value).map(typedValue);
+}
+
+function isoValue(value) {
+  const raw = typedValue(value);
+  return typeof raw === 'string' ? raw : null;
+}
+
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith('#'));
+  if (lines.length < 1) return [];
+  const first = lines[0].split(',').map((item) => item.trim());
+  const headers = first[0].toLowerCase() === 'time'
+    ? first
+    : ['Time', 'RAD_AU', 'SE_LAT', 'SE_LON', 'HG_LAT', 'HG_LON', 'HGI_LAT', 'HGI_LON'];
+  return lines.slice(first[0].toLowerCase() === 'time' ? 1 : 0).map((line) => {
+    const values = line.split(',');
+    return Object.fromEntries(headers.map((header, index) => [header, values[index]?.trim() ?? '']));
+  });
+}
+
+function sphericalToCartesian(radiusAu, latitude, longitude) {
+  const lat = latitude * Math.PI / 180;
+  const lon = longitude * Math.PI / 180;
+  const planar = radiusAu * Math.cos(lat);
+  return [planar * Math.cos(lon), planar * Math.sin(lon), radiusAu * Math.sin(lat)];
+}
+
+async function fetchHapiTrajectory(dataset) {
+  const start = new Date(Date.now() - 24 * 3600000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const end = new Date(Date.now() + 24 * 3600000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const params = new URLSearchParams({ id: dataset, 'time.min': start, 'time.max': end, format: 'csv' });
+  const response = await request(`https://cdaweb.gsfc.nasa.gov/hapi/data?${params}`, { headers: { Accept: 'text/csv' } });
+  const text = await response.text();
+  if (/1201|No data/i.test(text.slice(0, 500))) return { trajectory: [], warning: '所选时间范围无数据' };
+  const rows = parseCSV(text);
+  const trajectory = rows.flatMap((row) => {
+    const radius = Number(row.RAD_AU);
+    const latitude = Number(row.HGI_LAT);
+    const longitude = Number(row.HGI_LON);
+    if (!Number.isFinite(radius) || !Number.isFinite(latitude) || !Number.isFinite(longitude) || !row.Time) return [];
+    return [{
+      sample_time: new Date(row.Time).toISOString(),
+      position_au: sphericalToCartesian(radius, latitude, longitude),
+      radius_au: radius,
+      latitude_hgi: latitude,
+      longitude_hgi: longitude,
+      coordinate_frame: 'HGI',
+      units: 'AU, degree',
+      provenance: new Date(row.Time).getTime() > Date.now() ? 'predictive' : 'science archive',
+    }];
+  }).sort((a, b) => Date.parse(a.sample_time) - Date.parse(b.sample_time));
+  return { trajectory, warning: trajectory.length ? null : '接口未返回可解析的位置记录' };
+}
+
+function nearestPast(points) {
+  const eligible = points.filter((point) => Date.parse(point.sample_time) <= Date.now());
+  return eligible.at(-1) ?? points[0] ?? null;
+}
+
+async function fetchSSCPositions(id) {
+  const start = new Date(Date.now() - 30 * 60000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const end = new Date(Date.now() + 30 * 60000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const url = `https://sscweb.gsfc.nasa.gov/WS/sscr/2/locations/${id}/${start},${end}/gse/?resolutionFactor=1`;
+  const payload = await fetchJSON(url, { headers: { Accept: 'application/json', Origin: 'https://jiuchu.github.io' } });
+  const result = payload?.[1]?.Result?.[1];
+  if (!result || result.StatusCode !== 'SUCCESS') throw new Error(result?.StatusCode ?? 'SSC 未返回成功状态');
+  const records = objectList(result.Data);
+  return records.flatMap((record) => {
+    if (!record?.Id || !record.Coordinates) return [];
+    const coordinates = objectList(record.Coordinates);
+    const times = objectList(record.Time).filter((value) => typeof value === 'string');
+    const coordinate = coordinates[0];
+    if (!coordinate) return [];
+    const xs = objectList(coordinate.X).map(Number);
+    const ys = objectList(coordinate.Y).map(Number);
+    const zs = objectList(coordinate.Z).map(Number);
+    const radial = objectList(record.RadialLength).map(Number);
+    return xs.flatMap((x, index) => {
+      if (!times[index] || ![x, ys[index], zs[index]].every(Number.isFinite)) return [];
+      return [{
+        sample_time: new Date(times[index]).toISOString(),
+        position_km: [x, ys[index], zs[index]],
+        position_au: [x / 149597870.7, ys[index] / 149597870.7, zs[index] / 149597870.7],
+        radius_km: radial[index],
+        coordinate_frame: coordinate.CoordinateSystem ?? 'GSE',
+        units: 'km',
+        provenance: new Date(times[index]).getTime() > Date.now() ? 'predictive' : 'definitive',
+      }];
+    });
+  }).sort((a, b) => Date.parse(a.sample_time) - Date.parse(b.sample_time));
+}
+
+async function mapLimit(items, limit, worker) {
+  const output = new Array(items.length);
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      output[index] = await worker(items[index], index);
+    }
+  }));
+  return output;
+}
+
+async function buildMissions() {
+  let earth = null;
+  try {
+    earth = await fetchHapiTrajectory('EARTH_HELIO1HR_POSITION');
+    statuses.hapi_earth = { ok: true, count: earth.trajectory.length, fetched_at: generatedAt };
+  } catch (error) {
+    statuses.hapi_earth = { ok: false, error: error.message, fetched_at: generatedAt };
+  }
+
+  const results = await mapLimit(missions, 3, async (mission) => {
+    try {
+      const data = await fetchHapiTrajectory(mission.dataset);
+      const position = nearestPast(data.trajectory);
+      statuses[`hapi_${mission.id}`] = { ok: Boolean(position), count: data.trajectory.length, warning: data.warning, fetched_at: generatedAt };
+      return { ...mission, category: 'deep', source: 'HAPI', dataset: mission.dataset, fetched_at: generatedAt, position, trajectory: data.trajectory, warning: data.warning };
+    } catch (error) {
+      statuses[`hapi_${mission.id}`] = { ok: false, error: error.message, fetched_at: generatedAt };
+      return { ...mission, category: 'deep', source: 'HAPI', dataset: mission.dataset, fetched_at: generatedAt, position: null, trajectory: [], warning: error.message };
+    }
+  });
+
+  const earthResults = await mapLimit(earthMissions, 2, async (mission) => {
+    try {
+      const trajectory = await fetchSSCPositions(mission.ssc);
+      const position = nearestPast(trajectory);
+      statuses[`ssc_${mission.id}`] = { ok: Boolean(position), count: trajectory.length, fetched_at: generatedAt };
+      return { ...mission, category: 'earth', source: 'SSC', dataset: mission.ssc, fetched_at: generatedAt, position, trajectory, warning: position ? null : 'SSC 未返回位置' };
+    } catch (error) {
+      statuses[`ssc_${mission.id}`] = { ok: false, error: error.message, fetched_at: generatedAt };
+      return { ...mission, category: 'earth', source: 'SSC', dataset: mission.ssc, fetched_at: generatedAt, position: null, trajectory: [], warning: error.message };
+    }
+  });
+
+  await writeJSON('missions.json', {
+    generated_at: generatedAt,
+    earth_position: nearestPast(earth?.trajectory ?? []),
+    missions: [...results, ...earthResults],
+  });
+}
+
+async function buildCatalog() {
+  try {
+    const payload = await fetchJSON('https://sscweb.gsfc.nasa.gov/WS/sscr/2/observatories', { headers: { Accept: 'application/json', Origin: 'https://jiuchu.github.io' } });
+    const entries = payload?.[1]?.Observatory?.[1] ?? [];
+    const catalog = entries.map((entry) => {
+      const item = entry?.[1] ?? {};
+      const resource = typedValue(item.ResourceId);
+      return {
+        id: String(item.Id ?? '').toLowerCase(),
+        name: item.Name ?? item.Id ?? '',
+        resolution_seconds: Number(item.Resolution) || null,
+        start_time: isoValue(item.StartTime),
+        end_time: isoValue(item.EndTime),
+        resource_id: Array.isArray(resource) ? resource.join(', ') : resource ?? null,
+        source: 'NASA SSC',
+      };
+    }).filter((item) => item.id);
+    await writeJSON('catalog.json', { generated_at: generatedAt, count: catalog.length, catalog });
+    statuses.ssc_catalog = { ok: true, count: catalog.length, fetched_at: generatedAt };
+  } catch (error) {
+    statuses.ssc_catalog = { ok: false, error: error.message, fetched_at: generatedAt };
+  }
+}
+
+async function buildEarth() {
+  try {
+    const objects = await fetchJSON('https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json', { headers: { Accept: 'application/json', Origin: 'https://jiuchu.github.io' } }, 1);
+    if (!Array.isArray(objects) || objects.length < 1 || !objects[0]?.NORAD_CAT_ID) throw new Error('CelesTrak 未返回有效 GP 记录');
+    await writeJSON('earth.json', {
+      generated_at: generatedAt,
+      source: 'CelesTrak GP',
+      source_url: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json',
+      group: 'stations',
+      count: objects.length,
+      latest_epoch: objects.map((item) => item.EPOCH).sort().at(-1),
+      objects,
+    });
+    statuses.celestrak_stations = { ok: true, count: objects.length, fetched_at: generatedAt };
+  } catch (error) {
+    statuses.celestrak_stations = { ok: false, error: error.message, fetched_at: generatedAt };
+  }
+}
+
+const dishLocations = {
+  14: 'Goldstone', 24: 'Goldstone', 26: 'Goldstone',
+  34: 'Canberra', 35: 'Canberra', 36: 'Canberra',
+  43: 'Madrid', 53: 'Madrid', 54: 'Madrid', 55: 'Madrid', 63: 'Madrid', 65: 'Madrid',
+};
+
+const targetNames = {
+  VGR1: '旅行者 1 号', VGR2: '旅行者 2 号', MRO: '火星勘测轨道器', KPLO: '韩国探路者月球轨道器', EURC: '欧洲空间局 Rosetta', JNO: '朱诺号', M01O: 'Mars Odyssey', M20: '火星 2020', MOM: '火星轨道任务', DSN: '深空网络',
+};
+
+async function buildDSN() {
+  try {
+    const payload = await fetchJSON('https://eyes.nasa.gov/dsn/data/dsn.json', { headers: { Accept: 'application/json', Origin: 'https://jiuchu.github.io' } });
+    const dishes = Object.entries(payload.dishes ?? {}).map(([id, dish]) => ({
+      id,
+      location: dishLocations[id] ?? 'Deep Space Network',
+      activity: dish.act ?? '',
+      description: dish.desc ?? '',
+      user: dish.user ?? '',
+      targets: Object.entries(dish.tgts ?? {}).map(([code, target]) => ({ code, name: targetNames[code] ?? code, distance_km: Number(target.rng), round_trip_seconds: Number(target.rtlt) })),
+      signals: (dish.sigs ?? []).map((signal) => ({ active: Boolean(signal.active), band: signal.band, direction: signal.dir, target: signal.tgt, power: signal.pwr, rate: signal.rate ?? null })),
+    }));
+    await writeJSON('dsn.json', { generated_at: generatedAt, sample_time: payload.time ?? generatedAt, count: dishes.length, dishes });
+    statuses.dsn = { ok: true, count: dishes.length, fetched_at: generatedAt };
+  } catch (error) {
+    statuses.dsn = { ok: false, error: error.message, fetched_at: generatedAt };
+  }
+}
+
+async function buildWeather() {
+  try {
+    const payload = await fetchJSON('https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json', { headers: { Accept: 'application/json', Origin: 'https://jiuchu.github.io' } });
+    if (!Array.isArray(payload) || payload.length < 2) throw new Error('SWPC 未返回太阳风记录');
+    const samples = payload.slice().reverse().slice(-180).map((sample) => ({
+      sample_time: new Date(sample.time_tag).toISOString(),
+      speed_km_s: Number(sample.proton_speed),
+      density_cm3: Number(sample.proton_density),
+      temperature_k: Number(sample.proton_temperature),
+      source: sample.source ?? '',
+    })).filter((sample) => Number.isFinite(sample.speed_km_s));
+    await writeJSON('weather.json', { generated_at: generatedAt, source: 'NOAA SWPC RTSW Wind', source_url: 'https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json', count: samples.length, samples });
+    statuses.swpc = { ok: true, count: samples.length, fetched_at: generatedAt };
+  } catch (error) {
+    statuses.swpc = { ok: false, error: error.message, fetched_at: generatedAt };
+  }
+}
+
+async function buildLaunches() {
+  try {
+    const params = new URLSearchParams({ limit: '24', ordering: 'net', net__gte: generatedAt });
+    const payload = await fetchJSON(`https://ll.thespacedevs.com/2.3.0/launches/upcoming/?${params}`, { headers: { Accept: 'application/json' } });
+    const launches = (payload.results ?? []).filter((launch) => Date.parse(launch.net) >= Date.parse(generatedAt) && ![6, 7, 8].includes(launch.status?.id)).map((launch) => ({
+      id: launch.id,
+      name: launch.name,
+      net: launch.net,
+      window_start: launch.window_start,
+      window_end: launch.window_end,
+      status: launch.status?.name ?? '',
+      status_id: launch.status?.id ?? null,
+      provider: launch.launch_service_provider?.name ?? '',
+      provider_abbrev: launch.launch_service_provider?.abbrev ?? '',
+      rocket: launch.rocket?.configuration?.name ?? '',
+      mission: launch.mission?.name ?? '',
+      orbit: launch.mission?.orbit?.name ?? '',
+      pad: launch.pad?.name ?? '',
+      site: launch.pad?.location?.name ?? '',
+      latitude: launch.pad?.latitude ?? null,
+      longitude: launch.pad?.longitude ?? null,
+      url: launch.url ?? '',
+      last_updated: launch.last_updated ?? null,
+    }));
+    await writeJSON('launches.json', { generated_at: generatedAt, source: 'Launch Library 2', source_url: 'https://thespacedevs.com/llapi', upstream_count: payload.count ?? launches.length, count: launches.length, launches });
+    statuses.launch_library = { ok: true, count: launches.length, upstream_count: payload.count ?? null, fetched_at: generatedAt };
+  } catch (error) {
+    statuses.launch_library = { ok: false, error: error.message, fetched_at: generatedAt };
+  }
+}
+
+async function main() {
+  const started = Date.now();
+  await Promise.all([buildMissions(), buildCatalog(), buildEarth(), buildDSN(), buildWeather(), buildLaunches()]);
+  const manifest = {
+    generated_at: generatedAt,
+    duration_ms: Date.now() - started,
+    note: '公开数据快照；失败源保留上一份文件并在状态中标记。',
+    statuses,
+  };
+  await writeJSON('manifest.json', manifest);
+  const optionalSources = new Set(['hapi_maven', 'hapi_soho']);
+  const failures = Object.entries(statuses).filter(([name, status]) => !status.ok && !optionalSources.has(name));
+  console.log(`数据快照已更新：${generatedAt}`);
+  for (const [name, status] of Object.entries(statuses)) {
+    const level = status.ok ? 'OK' : optionalSources.has(name) ? 'WARN' : 'FAIL';
+    console.log(`${level} ${name}: ${status.count ?? status.error ?? status.warning ?? ''}`);
+  }
+  if (failures.length) process.exitCode = 2;
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

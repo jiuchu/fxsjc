@@ -1,0 +1,86 @@
+{
+  "generated_at": "2026-11-28T07:30:00Z",
+  "sources": [
+    {
+      "id": "ssc",
+      "name": "NASA Space Science Data Coordinated Archive",
+      "short_name": "NASA SSC",
+      "url": "https://sscweb.gsfc.nasa.gov/",
+      "kind": "航天器星历",
+      "note": "统一返回确定或预测星历；分辨率不是更新频率。",
+      "access": "浏览器与定时快照"
+    },
+    {
+      "id": "hapi",
+      "name": "Heliophysics Data Knowledge",
+      "short_name": "NASA CDAWeb HAPI",
+      "url": "https://cdaweb.gsfc.nasa.gov/hapi/",
+      "kind": "日心位置与科学档案",
+      "note": "本页使用 HELIO1HR_POSITION 数据集，小时级位置不等于实时遥测。",
+      "access": "定时快照与按需查询"
+    },
+    {
+      "id": "celestrak",
+      "name": "CelesTrak",
+      "short_name": "CelesTrak GP",
+      "url": "https://celestrak.org/NORAD/documentation/gp-data-formats.php",
+      "kind": "地球轨道根数",
+      "note": "由 TLE/OMM 推算位置；EPOCH 是根数时刻。",
+      "access": "定时快照"
+    },
+    {
+      "id": "dsn",
+      "name": "NASA Deep Space Network Now",
+      "short_name": "NASA DSN",
+      "url": "https://eyes.nasa.gov/dsn/",
+      "kind": "通信链路",
+      "note": "显示天线、目标、距离和往返光行时，不是轨道或科学测量。",
+      "access": "定时快照"
+    },
+    {
+      "id": "swpc",
+      "name": "NOAA Space Weather Prediction Center",
+      "short_name": "NOAA SWPC",
+      "url": "https://www.swpc.noaa.gov/",
+      "kind": "空间天气",
+      "note": "显示太阳风速度、密度和温度；属于环境数据。",
+      "access": "定时快照"
+    },
+    {
+      "id": "ll2",
+      "name": "The Space Devs Launch Library 2",
+      "short_name": "Launch Library 2",
+      "url": "https://thespacedevs.com/llapi",
+      "kind": "发射计划",
+      "note": "仅保留 NET 不早于快照时间的记录，并按状态过滤。",
+      "access": "定时快照"
+    },
+    {
+      "id": "gcat",
+      "name": "General Catalog of Artificial Space Objects",
+      "short_name": "GCAT",
+      "url": "https://planet4589.org/space/gcat/",
+      "kind": "人造物体与发射目录",
+      "note": "静态目录，用于扩展任务档案；大文件本轮下载超时，未计入页面统计。",
+      "access": "参考资料"
+    },
+    {
+      "id": "webgeocalc",
+      "name": "ESA SPICE WebGeoCalc",
+      "short_name": "ESA WebGeoCalc",
+      "url": "https://www.cosmos.esa.int/web/spice/webgeocalc",
+      "kind": "SPICE 内核与星历",
+      "note": "公开内核目录可用，接口无 CORS；计算内核可包含预测。",
+      "access": "参考资料"
+    },
+    {
+      "id": "euclid",
+      "name": "Euclid Science Archive",
+      "short_name": "Euclid SAS",
+      "url": "https://s2e2.cosmos.esa.int/www/ek_iscience/Euclid_Science_Archive_User_Guide.html",
+      "kind": "科学观测档案",
+      "note": "匿名 ADQL 查询可访问，返回 FITS 等数据产品，不是航天器位置接口。",
+      "access": "参考资料"
+    }
+  ]
+}

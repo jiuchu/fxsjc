@@ -1,0 +1,20 @@
+{
+  "name": "spacecraft-atlas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "update:data": "node scripts/update-data.mjs",
+    "check:data": "node scripts/check-data.mjs",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "satellite.js": "^6.0.1",
+    "three": "0.160.1"
+  },
+  "devDependencies": {
+    "vite": "5.4.21"
+  }
+}
