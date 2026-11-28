@@ -15,24 +15,26 @@ export async function loadJSON(name) {
 }
 
 export function formatUTC(value, withSeconds = false) {
-  if (!value || !Number.isFinite(Date.parse(value))) return '—';
+  const timestamp = typeof value === 'number' ? value * 1000 : Date.parse(value);
+  if (!Number.isFinite(timestamp)) return '—';
   return new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'UTC', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
     ...(withSeconds ? { second: '2-digit' } : {}), hour12: false,
-  }).format(new Date(value)).replaceAll('/', '-');
+  }).format(new Date(timestamp)).replaceAll('/', '-');
 }
 
 export function formatBeijing(value, withSeconds = false) {
-  if (!value || !Number.isFinite(Date.parse(value))) return '—';
+  const timestamp = typeof value === 'number' ? value * 1000 : Date.parse(value);
+  if (!Number.isFinite(timestamp)) return '—';
   return new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
     ...(withSeconds ? { second: '2-digit' } : {}), hour12: false,
-  }).format(new Date(value)).replaceAll('/', '-');
+  }).format(new Date(timestamp)).replaceAll('/', '-');
 }
 
 export function formatClock(value) {
   if (!Number.isFinite(Date.parse(value))) return '--:--:--';
-  return new Intl.DateTimeFormat('zh-CN', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(value));
+  return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(value));
 }
 
 export function formatDistanceKm(value) {

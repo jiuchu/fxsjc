@@ -2,7 +2,7 @@ import './styles.css';
 import { SpaceScene } from './scene.js';
 import {
   catalogMission, displayEarthName, earthState, escapeHTML, fetchLiveSSC, formatAu, formatBeijing,
-  formatClock, formatDistanceKm, formatUTC, loadJSON, pointAt, sourceURL,
+  formatClock, formatDistanceKm, loadJSON, pointAt, sourceURL,
 } from './data.js';
 import {
   bindWeatherChart, renderDSN, renderLaunches, renderMissionDetail, renderViewOverview,
@@ -248,7 +248,7 @@ function renderSources() {
     const ok = statuses.length ? statuses.every((status) => status.ok) : null;
     const latest = statuses.map((status) => status.fetched_at).sort().at(-1);
     const statusText = ok == null ? '参考资料' : ok ? '已接入' : '上游异常';
-    return `<a class="source-card" href="${source.url}" target="_blank" rel="noopener noreferrer"><div class="source-card-top"><strong>${escapeHTML(source.short_name)}</strong><small style="color:${ok === false ? '#ff7e8d' : ok === true ? '#74e6b1' : '#78909e'}">${statusText}</small></div><p>${escapeHTML(source.note)}</p><div class="source-card-foot"><span>${escapeHTML(source.kind)} · ${escapeHTML(source.access)}</span><span>${latest ? formatUTC(latest) : '未计入快照'}</span></div></a>`;
+    return `<a class="source-card" href="${source.url}" target="_blank" rel="noopener noreferrer"><div class="source-card-top"><strong>${escapeHTML(source.short_name)}</strong><small style="color:${ok === false ? '#ff7e8d' : ok === true ? '#74e6b1' : '#78909e'}">${statusText}</small></div><p>${escapeHTML(source.note)}</p><div class="source-card-foot"><span>${escapeHTML(source.kind)} · ${escapeHTML(source.access)}</span><span>${latest ? `${formatBeijing(latest)} 北京` : '未计入快照'}</span></div></a>`;
   }).join('');
 }
 
@@ -348,7 +348,7 @@ async function init() {
 
   scene?.setSolarData(state.missionData);
   scene?.setEarthData(state.earth.objects, state.missionData.missions);
-  $('#snapshot-time').textContent = formatUTC(state.missionData.generated_at);
+  $('#snapshot-time').textContent = formatBeijing(state.missionData.generated_at);
   const critical = ['ssc_catalog', 'hapi_voyager1', 'celestrak_stations', 'dsn', 'swpc', 'launch_library'];
   const healthy = critical.every((key) => state.manifest.statuses?.[key]?.ok);
   $('#sync-status').classList.add(healthy ? 'ok' : 'error');

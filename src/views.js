@@ -41,7 +41,7 @@ function weatherChart(samples) {
   const dots = speed.points.filter((_, index) => index % 18 === 0 || index === speed.points.length - 1).map(([x, y], index) => {
     const sampleIndex = index === Math.floor((speed.points.length - 1) / 18) ? samples.length - 1 : index * 18;
     const sample = samples[sampleIndex] ?? samples.at(-1);
-    return `<circle class="chart-dot" cx="${x}" cy="${y}" r="3"><title>${escapeHTML(formatUTC(sample.sample_time, true))} · ${sample.speed_km_s.toFixed(1)} km/s</title></circle>`;
+    return `<circle class="chart-dot" cx="${x}" cy="${y}" r="3"><title>${escapeHTML(formatBeijing(sample.sample_time, true))} · ${sample.speed_km_s.toFixed(1)} km/s</title></circle>`;
   }).join('');
   return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="最近三小时太阳风速度、密度和温度">
     <defs><linearGradient id="weatherGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#77e4f4" stop-opacity=".22"></stop><stop offset="100%" stop-color="#77e4f4" stop-opacity="0"></stop></linearGradient></defs>
@@ -51,8 +51,8 @@ function weatherChart(samples) {
     <path class="chart-line" data-series="density" d="${density.line}" style="stroke:#ffc46b;opacity:.72"></path>
     <path class="chart-line" data-series="speed" d="${speed.line}"></path>
     ${dots}
-    <text class="chart-axis" x="48" y="${height - 7}">${escapeHTML(formatUTC(samples[0]?.sample_time))}</text>
-    <text class="chart-axis" x="${width - 18}" y="${height - 7}" text-anchor="end">${escapeHTML(formatUTC(samples.at(-1)?.sample_time))}</text>
+    <text class="chart-axis" x="48" y="${height - 7}">${escapeHTML(formatBeijing(samples[0]?.sample_time).slice(5))}</text>
+    <text class="chart-axis" x="${width - 18}" y="${height - 7}" text-anchor="end">${escapeHTML(formatBeijing(samples.at(-1)?.sample_time).slice(5))}</text>
   </svg>`;
 }
 
@@ -67,7 +67,7 @@ function renderDailyIndices(data) {
 export function renderWeather(data, dailyIndices = { records: [] }) {
   const sample = latestSample(data);
   if (!sample) return '<div class="view-empty">太阳风快照不可用。请查看数据来源面板中的上游状态。</div>';
-  return `<div class="data-view-header"><div><h2>太阳风与日地环境</h2><p>NOAA SWPC 分钟级太阳风 · 空间环境预报中心每日环境数据</p></div><div class="data-stamp">最近采样<strong>${escapeHTML(formatUTC(sample.sample_time, true))} UTC</strong>快照 ${escapeHTML(formatUTC(data.generated_at))}</div></div>
+  return `<div class="data-view-header"><div><h2>太阳风与日地环境</h2><p>NOAA SWPC 分钟级太阳风 · 空间环境预报中心每日环境数据</p></div><div class="data-stamp">最近采样<strong>${escapeHTML(formatBeijing(sample.sample_time, true))} 北京</strong>快照 ${escapeHTML(formatBeijing(data.generated_at))} 北京</div></div>
     <div class="kpi-grid">
       <div class="kpi cyan"><span class="kpi-label">太阳风速度</span><strong>${sample.speed_km_s.toFixed(1)}</strong><small>km/s</small></div>
       <div class="kpi amber"><span class="kpi-label">质子密度</span><strong>${sample.density_cm3.toFixed(2)}</strong><small>粒子 / cm³</small></div>
@@ -104,7 +104,7 @@ export function renderDSN(data) {
     return `<article class="dsn-dish"><div class="dsn-id">DSS-${escapeHTML(dish.id)} · ${escapeHTML(dish.location)}</div><h3 class="dsn-target">${escapeHTML(target.name)}</h3><div class="dsn-location">${escapeHTML(target.code)} · ${escapeHTML(dish.activity)}</div><div class="dsn-metrics"><div><span>距离</span><strong>${formatDishDistance(target.distance_km)} km</strong></div><div><span>往返光行时</span><strong>${formatLightTime(target.round_trip_seconds)}</strong></div></div><div class="signal-list">${signals.map((signal) => `<div class="signal ${signal.active ? 'active' : ''}"><i></i>${escapeHTML(signal.band)} 波段 · ${signal.direction === 'up' ? '上行' : signal.direction === 'down' ? '下行' : escapeHTML(signal.direction)}${signal.rate ? ` · ${(signal.rate / 1e6).toFixed(signal.rate >= 1e6 ? 1 : 0)} ${signal.rate >= 1e6 ? 'Mb/s' : 'b/s'}` : ''}</div>`).join('')}</div></article>`;
   }).join('');
   const orbit = `<svg viewBox="0 0 300 220" aria-label="深空网络三个站点分布示意"><ellipse class="orbit-path" cx="150" cy="110" rx="118" ry="48"></ellipse><ellipse class="orbit-path" cx="150" cy="110" rx="118" ry="48" transform="rotate(60 150 110)"></ellipse><ellipse class="orbit-active" cx="150" cy="110" rx="118" ry="48" transform="rotate(-60 150 110)"></ellipse><circle class="dish-point" cx="150" cy="110" r="5"></circle><circle class="dish-point" cx="66" cy="138" r="4"></circle><circle class="dish-point" cx="150" cy="35" r="4"></circle><circle class="dish-point" cx="233" cy="139" r="4"></circle><text x="52" y="163">MADRID</text><text x="127" y="22">GOLDSTONE</text><text x="211" y="164">CANBERRA</text></svg>`;
-  return `<div class="data-view-header"><div><h2>深空网络</h2><p>天线、当前目标与链路状态 · 不是航天器轨道或科学遥测</p></div><div class="data-stamp">DSN 采样<strong>${escapeHTML(formatUTC(data.sample_time, true))} UTC</strong>快照 ${escapeHTML(formatUTC(data.generated_at))}</div></div>
+  return `<div class="data-view-header"><div><h2>深空网络</h2><p>天线、当前目标与链路状态 · 不是航天器轨道或科学遥测</p></div><div class="data-stamp">DSN 采样<strong>${escapeHTML(formatBeijing(data.sample_time, true))} 北京</strong>快照 ${escapeHTML(formatBeijing(data.generated_at))} 北京</div></div>
     <div class="kpi-grid"><div class="kpi cyan"><span class="kpi-label">有目标的站点</span><strong>${connected.length}</strong><small> / ${data.count} 个天线</small></div><div class="kpi"><span class="kpi-label">目标代号</span><strong>${targets}</strong><small>去重后的通信目标</small></div><div class="kpi"><span class="kpi-label">活跃信号</span><strong>${activeSignals.length}</strong><small>上行或下行链路</small></div><div class="kpi amber"><span class="kpi-label">最远目标</span><strong>${formatDishDistance(Math.max(...connected.flatMap((dish) => dish.targets.map((target) => target.distance_km))))}</strong><small>km</small></div></div>
     <div class="dsn-layout"><div class="dsn-grid">${cards || '<div class="view-empty">当前没有可见目标。</div>'}</div><div class="dsn-summary"><div class="summary-orbit">${orbit}</div><div class="summary-list"><div class="summary-row"><span>Goldstone</span><strong>${connected.filter((dish) => dish.location === 'Goldstone').length}</strong></div><div class="summary-row"><span>Madrid</span><strong>${connected.filter((dish) => dish.location === 'Madrid').length}</strong></div><div class="summary-row"><span>Canberra</span><strong>${connected.filter((dish) => dish.location === 'Canberra').length}</strong></div><div class="summary-row"><span>距离来源</span><strong>DSN Now</strong></div></div></div></div>`;
 }
@@ -122,7 +122,7 @@ function countdown(net) {
 export function renderLaunches(data) {
   if (!data.launches.length) return '<div class="view-empty">当前快照没有 NET 在未来且状态有效的发射记录。</div>';
   const cards = data.launches.map((launch) => `<article class="launch-card"><div class="launch-time"><strong>${escapeHTML(formatBeijing(launch.net).slice(5, 16))}</strong><small>${escapeHTML(formatBeijing(launch.net).slice(0, 4))} · 北京</small></div><div class="launch-name"><strong>${escapeHTML(launch.name)}</strong><small>${escapeHTML(launch.mission || launch.rocket || '任务信息待更新')}</small><span class="launch-status"><i></i>${escapeHTML(launch.status)}</span></div><div class="launch-provider"><strong>${escapeHTML(launch.provider_abbrev || launch.provider)}</strong><small>${escapeHTML(launch.rocket)}</small></div><div class="launch-site"><strong>${escapeHTML(launch.pad)}</strong><small data-countdown="${escapeHTML(launch.net)}">${countdown(launch.net)}</small></div></article>`).join('');
-  return `<div class="data-view-header"><div><h2>发射计划</h2><p>仅显示 NET 不早于快照时间且未成功、失败或部分失败的记录</p></div><div class="data-stamp">未来记录<strong>${data.count} 次</strong>快照 ${escapeHTML(formatUTC(data.generated_at))}</div></div><div class="launch-list">${cards}</div>`;
+  return `<div class="data-view-header"><div><h2>发射计划</h2><p>仅显示 NET 不早于快照时间且未成功、失败或部分失败的记录</p></div><div class="data-stamp">未来记录<strong>${data.count} 次</strong>快照 ${escapeHTML(formatBeijing(data.generated_at))} 北京</div></div><div class="launch-list">${cards}</div>`;
 }
 
 export function updateCountdowns(root) {
@@ -141,12 +141,12 @@ export function renderMissionDetail(mission, point, options = {}) {
   const rows = [
     ['数据源', source],
     ['数据集 / 编号', dataset],
-    ['采样时刻 · UTC', formatUTC(point?.sample_time, true)],
     ['采样时刻 · 北京', formatBeijing(point?.sample_time, true)],
+    ['采样时刻 · UTC', formatUTC(point?.sample_time, true)],
     ['坐标系', point?.coordinate_frame ?? '—'],
     ['单位', point?.units ?? (isEarthGP ? 'km, km/s' : '—')],
   ];
-  if (object?.EPOCH) rows.push(['轨道根数时刻', formatUTC(object.EPOCH, true)]);
+  if (object?.EPOCH) rows.push(['轨道根数时刻 · 北京', formatBeijing(object.EPOCH, true)]);
   if (Number.isFinite(object?.INCLINATION)) rows.push(['轨道倾角', `${object.INCLINATION.toFixed(4)}°`]);
   if (Number.isFinite(object?.ECCENTRICITY)) rows.push(['偏心率', object.ECCENTRICITY.toFixed(8)]);
   if (point?.latitude_hgi != null) rows.push(['HGI 纬度', `${point.latitude_hgi.toFixed(4)}°`]);
@@ -158,14 +158,14 @@ export function renderMissionDetail(mission, point, options = {}) {
   }
   const warning = mission.warning ? `<div class="detail-section"><h3>数据状态</h3><p style="margin:0;color:#ffc46b;font-size:10px;line-height:1.8">${escapeHTML(mission.warning)}</p></div>` : '';
   return `<div class="detail-hero"><div class="detail-code">${escapeHTML(mission.code)}</div><h2>${escapeHTML(mission.name)}</h2><p>${escapeHTML(mission.agency)}<br>${escapeHTML(mission.description ?? '')}</p><span class="detail-badge ${point?.provenance === 'definitive' ? 'definitive' : ''}"><i></i>${escapeHTML(badge)}</span></div>
-    <div class="metric-grid"><div class="metric"><span>${radiusAu != null ? '日心距离' : '轨道半径'}</span><strong>${radiusAu != null ? formatAu(radiusAu) : Number.isFinite(radiusKm) ? formatDistanceKm(radiusKm) : '—'}</strong><small>${radiusAu != null ? 'HGI' : point?.coordinate_frame ?? '—'}</small></div><div class="metric"><span>${options.dsn ? '往返光行时' : '位置时刻'}</span><strong>${options.dsn ? formatLightTime(options.dsn.round_trip_seconds) : formatUTC(point?.sample_time).slice(6)}</strong><small>${options.dsn ? '通信链路' : 'UTC'}</small></div></div>
+    <div class="metric-grid"><div class="metric"><span>${radiusAu != null ? '日心距离' : '轨道半径'}</span><strong>${radiusAu != null ? formatAu(radiusAu) : Number.isFinite(radiusKm) ? formatDistanceKm(radiusKm) : '—'}</strong><small>${radiusAu != null ? 'HGI' : point?.coordinate_frame ?? '—'}</small></div><div class="metric"><span>${options.dsn ? '往返光行时' : '位置时刻'}</span><strong>${options.dsn ? formatLightTime(options.dsn.round_trip_seconds) : formatBeijing(point?.sample_time).slice(6)}</strong><small>${options.dsn ? '通信链路' : '北京'}</small></div></div>
     ${warning}<div class="detail-section"><h3>位置与来源</h3><dl class="data-rows">${rows.map(([label, value]) => `<div class="data-row"><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl><a class="source-link" href="${source === 'HAPI' ? 'https://cdaweb.gsfc.nasa.gov/hapi/' : source === 'CelesTrak' ? 'https://celestrak.org/' : 'https://sscweb.gsfc.nasa.gov/'}" target="_blank" rel="noopener noreferrer">查看官方来源<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"></path><path d="M18 13v7H4V6h7"></path></svg></a></div>`;
 }
 
 export function renderViewOverview(view, state) {
   if (view === 'weather') {
     const sample = latestSample(state.weather);
-    return `<div class="detail-hero"><div class="detail-code">NOAA SWPC</div><h2>空间天气</h2><p>太阳风是环境数据，不属于某一艘飞行器的工程遥测。</p></div><div class="detail-section"><h3>当前快照</h3><dl class="data-rows"><div class="data-row"><dt>速度</dt><dd>${sample ? `${sample.speed_km_s.toFixed(1)} km/s` : '—'}</dd></div><div class="data-row"><dt>密度</dt><dd>${sample ? `${sample.density_cm3.toFixed(2)} cm⁻³` : '—'}</dd></div><div class="data-row"><dt>温度</dt><dd>${sample ? `${sample.temperature_k.toFixed(0)} K` : '—'}</dd></div><div class="data-row"><dt>采样</dt><dd>${formatUTC(sample?.sample_time, true)}</dd></div></dl></div>`;
+    return `<div class="detail-hero"><div class="detail-code">NOAA SWPC</div><h2>空间天气</h2><p>太阳风是环境数据，不属于某一艘飞行器的工程遥测。</p></div><div class="detail-section"><h3>当前快照</h3><dl class="data-rows"><div class="data-row"><dt>速度</dt><dd>${sample ? `${sample.speed_km_s.toFixed(1)} km/s` : '—'}</dd></div><div class="data-row"><dt>密度</dt><dd>${sample ? `${sample.density_cm3.toFixed(2)} cm⁻³` : '—'}</dd></div><div class="data-row"><dt>温度</dt><dd>${sample ? `${sample.temperature_k.toFixed(0)} K` : '—'}</dd></div><div class="data-row"><dt>采样 · 北京</dt><dd>${formatBeijing(sample?.sample_time, true)}</dd></div></dl></div>`;
   }
   if (view === 'dsn') {
     const connected = state.dsn.dishes.filter((dish) => dish.targets.length);
