@@ -97,7 +97,7 @@ export class SpaceScene {
 
   createStars() {
     const random = seededRandom(20261128);
-    const count = 2600;
+    const count = 4200;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     for (let index = 0; index < count; index += 1) {
@@ -107,15 +107,15 @@ export class SpaceScene {
       positions[index * 3] = radius * Math.sin(phi) * Math.cos(theta);
       positions[index * 3 + 1] = radius * Math.cos(phi);
       positions[index * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
-      const brightness = 0.35 + random() * 0.65;
-      colors[index * 3] = brightness * 0.72;
-      colors[index * 3 + 1] = brightness * 0.86;
+      const brightness = 0.28 + random() ** 2 * 0.9;
+      colors[index * 3] = brightness * (0.62 + random() * 0.2);
+      colors[index * 3 + 1] = brightness * (0.8 + random() * 0.16);
       colors[index * 3 + 2] = brightness;
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.55, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false }));
+    return new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.65, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending }));
   }
 
   createSolarReference() {
@@ -123,6 +123,25 @@ export class SpaceScene {
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: 0xffa94d, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     halo.scale.set(7, 7, 1);
     this.solarReference.add(sun, halo);
+
+    this.solarReticle = new THREE.Group();
+    for (const [radius, opacity] of [[1.28, 0.24], [1.72, 0.1]]) {
+      const points = Array.from({ length: 129 }, (_, index) => {
+        const angle = index / 128 * TAU;
+        return new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+      });
+      const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineDashedMaterial({ color: 0xffc56b, transparent: true, opacity, dashSize: 0.08, gapSize: 0.12, depthWrite: false }));
+      ring.computeLineDistances();
+      this.solarReticle.add(ring);
+    }
+    const ticks = [];
+    for (let index = 0; index < 48; index += 1) {
+      const angle = index / 48 * TAU;
+      const inner = index % 4 === 0 ? 1.48 : 1.55;
+      ticks.push(new THREE.Vector3(Math.cos(angle) * inner, 0, Math.sin(angle) * inner), new THREE.Vector3(Math.cos(angle) * 1.64, 0, Math.sin(angle) * 1.64));
+    }
+    this.solarReticle.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ticks), new THREE.LineBasicMaterial({ color: 0xffc56b, transparent: true, opacity: 0.18, depthWrite: false })));
+    this.solarReference.add(this.solarReticle);
     this.addLabel(this.solarReference, '太阳', new THREE.Vector3(0, 1.25, 0), 'planet', '#ffc46b');
 
     const textureLoader = new THREE.TextureLoader();
@@ -442,6 +461,8 @@ export class SpaceScene {
       if (progress === 1) this.cameraTween = null;
     }
     if (this.earthMesh) this.earthMesh.rotation.y = now * 0.000025;
+    if (this.starfield) this.starfield.rotation.y = now * 0.0000015;
+    if (this.solarReticle) this.solarReticle.rotation.y = -now * 0.00004;
     for (const item of this.missionObjects.values()) {
       if (item.ring) item.ring.quaternion.copy(this.camera.quaternion);
       if (item.halo) {
