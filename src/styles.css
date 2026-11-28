@@ -202,6 +202,14 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .chart-legend i { width: 14px; height: 2px; background: var(--cyan); }
 .chart-legend .density i { background: var(--amber); }
 .chart-legend .temperature i { background: var(--violet); }
+.indices-panel { margin-top: 18px; }
+.indices-scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: #1e3948 transparent; }
+.indices-table { width: 100%; border-collapse: collapse; color: #91abb7; font: 10px var(--mono); white-space: nowrap; }
+.indices-table th { padding: 12px 16px; color: #55717f; font-size: 9px; font-weight: 400; text-align: right; background: rgba(12,27,40,.45); }
+.indices-table td { padding: 11px 16px; border-top: 1px solid rgba(139,195,218,.07); text-align: right; }
+.indices-table th:first-child, .indices-table td:first-child { text-align: left; }
+.indices-table tbody tr:hover { background: rgba(119,228,244,.035); }
+.indices-note { padding: 12px 16px; border-top: 1px solid var(--line); color: #55717f; font-size: 9px; line-height: 1.7; }
 .dsn-layout { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(220px,.75fr); gap: 14px; }
 .dsn-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
 .dsn-dish { position: relative; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: linear-gradient(145deg, rgba(12,27,40,.9), rgba(6,15,23,.9)); overflow: hidden; }

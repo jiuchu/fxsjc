@@ -31,9 +31,12 @@ function weatherChart(samples) {
   const speed = weatherPolyline(samples, 'speed_km_s', width, height, Math.min(...speeds) * 0.96, Math.max(...speeds) * 1.02, '#77e4f4', true);
   const density = weatherPolyline(samples, 'density_cm3', width, height, Math.min(...densities) * 0.9, Math.max(...densities) * 1.05, '#ffc46b');
   const temperature = weatherPolyline(samples, 'temperature_k', width, height, Math.min(...temperatures) * 0.9, Math.max(...temperatures) * 1.05, '#b5a2ff');
+  const speedTop = Math.max(...speeds) * 1.02;
+  const speedBottom = Math.min(...speeds) * 0.96;
   const grid = Array.from({ length: 5 }, (_, index) => {
     const y = 16 + index / 4 * (height - 44);
-    return `<line class="chart-grid" x1="48" y1="${y}" x2="${width - 18}" y2="${y}"></line><text class="chart-axis" x="38" y="${y + 3}" text-anchor="end">${Math.round(Math.max(...speeds) * (1.02 - index / 4 * 1.08))}</text>`;
+    const label = speedTop - index / 4 * (speedTop - speedBottom);
+    return `<line class="chart-grid" x1="48" y1="${y}" x2="${width - 18}" y2="${y}"></line><text class="chart-axis" x="38" y="${y + 3}" text-anchor="end">${Math.round(label)}</text>`;
   }).join('');
   const dots = speed.points.filter((_, index) => index % 18 === 0 || index === speed.points.length - 1).map(([x, y], index) => {
     const sampleIndex = index === Math.floor((speed.points.length - 1) / 18) ? samples.length - 1 : index * 18;
@@ -53,17 +56,26 @@ function weatherChart(samples) {
   </svg>`;
 }
 
-export function renderWeather(data) {
+function renderDailyIndices(data) {
+  const records = data.records?.slice(-7) ?? [];
+  if (!records.length) return '<div class="panel-card view-empty">每日环境数据暂不可用。</div>';
+  const value = (input) => Number.isFinite(input) ? String(input) : '—';
+  const rows = records.slice().reverse().map((record) => `<tr><td>${escapeHTML(record.sample_date)}</td><td>${value(record.f107)}</td><td>${value(record.ssn)}</td><td>${value(record.m_flares)}</td><td>${value(record.x_flares)}</td><td>${value(record.ap)}</td></tr>`).join('');
+  return `<div class="panel-card indices-panel"><div class="panel-card-heading"><span>每日环境数据</span><small>国家空间科学中心空间环境预报中心</small></div><div class="indices-scroll"><table class="indices-table"><thead><tr><th>日期</th><th>F10.7</th><th>太阳黑子数</th><th>M 级耀斑</th><th>X 级耀斑</th><th>Ap 指数</th></tr></thead><tbody>${rows}</tbody></table></div><div class="indices-note">日值按来源日期排列；空单元格表示来源尚未发布，不是 0。</div></div>`;
+}
+
+export function renderWeather(data, dailyIndices = { records: [] }) {
   const sample = latestSample(data);
   if (!sample) return '<div class="view-empty">太阳风快照不可用。请查看数据来源面板中的上游状态。</div>';
-  return `<div class="data-view-header"><div><h2>太阳风</h2><p>NOAA SWPC 最近 180 条分钟级记录 · 坐标与测量以源数据为准</p></div><div class="data-stamp">最近采样<strong>${escapeHTML(formatUTC(sample.sample_time, true))} UTC</strong>快照 ${escapeHTML(formatUTC(data.generated_at))}</div></div>
+  return `<div class="data-view-header"><div><h2>太阳风与日地环境</h2><p>NOAA SWPC 分钟级太阳风 · 空间环境预报中心每日环境数据</p></div><div class="data-stamp">最近采样<strong>${escapeHTML(formatUTC(sample.sample_time, true))} UTC</strong>快照 ${escapeHTML(formatUTC(data.generated_at))}</div></div>
     <div class="kpi-grid">
       <div class="kpi cyan"><span class="kpi-label">太阳风速度</span><strong>${sample.speed_km_s.toFixed(1)}</strong><small>km/s</small></div>
       <div class="kpi amber"><span class="kpi-label">质子密度</span><strong>${sample.density_cm3.toFixed(2)}</strong><small>粒子 / cm³</small></div>
       <div class="kpi"><span class="kpi-label">质子温度</span><strong>${(sample.temperature_k / 1000).toFixed(1)}k</strong><small>K</small></div>
       <div class="kpi"><span class="kpi-label">主源</span><strong style="font-size:18px">${escapeHTML(sample.source || '—')}</strong><small>RTSW Wind</small></div>
     </div>
-    <div class="panel-card"><div class="panel-card-heading"><span>最近三小时变化</span><small>点击图例可显示或隐藏</small></div><div class="chart-wrap">${weatherChart(data.samples)}</div><div class="chart-legend"><span data-legend="speed"><i></i>速度 · km/s</span><span class="density" data-legend="density"><i></i>密度 · cm⁻³</span><span class="temperature" data-legend="temperature"><i></i>温度 · K</span></div></div>`;
+    <div class="panel-card"><div class="panel-card-heading"><span>最近三小时变化</span><small>点击图例可显示或隐藏</small></div><div class="chart-wrap">${weatherChart(data.samples)}</div><div class="chart-legend"><span data-legend="speed"><i></i>速度 · km/s</span><span class="density" data-legend="density"><i></i>密度 · cm⁻³</span><span class="temperature" data-legend="temperature"><i></i>温度 · K</span></div></div>
+    ${renderDailyIndices(dailyIndices)}`;
 }
 
 export function bindWeatherChart(root) {

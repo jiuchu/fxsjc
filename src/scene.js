@@ -298,7 +298,7 @@ export class SpaceScene {
       this.missionObjects.set(id, { mission: { id, name: displayEarthName(object.OBJECT_NAME), code: object.OBJECT_NAME, category: 'earth-gp', color: `#${color.getHexString()}`, object }, group, core, halo, label, position: new THREE.Vector3(), path: null });
     }
 
-    for (const mission of (this.earthMissions ?? []).filter((item) => item.trajectory?.length && item.id !== 'iss')) {
+    for (const mission of (this.earthMissions ?? []).filter((item) => ['earth', 'catalog'].includes(item.category) && item.trajectory?.length && item.id !== 'iss')) {
       const group = new THREE.Group();
       const color = new THREE.Color(mission.color);
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshBasicMaterial({ color }));

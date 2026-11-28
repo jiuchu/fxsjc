@@ -309,6 +309,66 @@ async function buildWeather() {
   }
 }
 
+function decodeEntities(value) {
+  return value
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .trim();
+}
+
+function numberOrNull(value) {
+  if (!value) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+async function buildDailyIndices() {
+  try {
+    const beijingNow = new Date(Date.now() + 8 * 3600000);
+    const end = beijingNow.toISOString().slice(0, 10).replaceAll('-', '');
+    const start = new Date(beijingNow.getTime() - 29 * 86400000).toISOString().slice(0, 10).replaceAll('-', '');
+    const params = new URLSearchParams({ starttime: start, endtime: end, nowpage: '1', pagesize: '40' });
+    const response = await request(`http://www.sepc.ac.cn/gettest1.php?${params}`, { headers: { Accept: 'text/html' } });
+    const html = new TextDecoder('gb18030').decode(Buffer.from(await response.arrayBuffer()));
+    const rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((match) => (
+      [...match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((cell) => decodeEntities(cell[1]))
+    ));
+    const records = rows.filter((cells) => /^\d{8}$/.test(cells[0] ?? '')).map((cells) => ({
+      sample_date: `${cells[0].slice(0, 4)}-${cells[0].slice(4, 6)}-${cells[0].slice(6, 8)}`,
+      f107: numberOrNull(cells[1]),
+      ssn: numberOrNull(cells[2]),
+      xray_background: cells[3] || null,
+      c_flares: numberOrNull(cells[4]),
+      m_flares: numberOrNull(cells[5]),
+      x_flares: numberOrNull(cells[6]),
+      optical_flares_1: numberOrNull(cells[8]),
+      optical_flares_2: numberOrNull(cells[9]),
+      optical_flares_3: numberOrNull(cells[10]),
+      proton_flux: numberOrNull(cells[11]),
+      electron_flux: numberOrNull(cells[12]),
+      ap: numberOrNull(cells[13]),
+    })).filter((record) => Object.entries(record).some(([key, value]) => key !== 'sample_date' && value != null));
+    if (!records.length) throw new Error('SEPC 未返回可解析的每日环境数据');
+    await writeJSON('space-environment.json', {
+      generated_at: generatedAt,
+      source: '国家空间科学中心空间环境预报中心',
+      source_url: 'http://www.sepc.ac.cn/dailyReport_chn.php',
+      data_url: `http://www.sepc.ac.cn/gettest1.php?${params}`,
+      count: records.length,
+      date_range: { start: records[0].sample_date, end: records.at(-1).sample_date },
+      records,
+    });
+    statuses.sepc_daily = { ok: true, count: records.length, fetched_at: generatedAt };
+  } catch (error) {
+    statuses.sepc_daily = { ok: false, error: error.message, fetched_at: generatedAt };
+  }
+}
+
 async function buildLaunches() {
   try {
     const params = new URLSearchParams({ limit: '24', ordering: 'net', net__gte: generatedAt });
@@ -342,7 +402,7 @@ async function buildLaunches() {
 
 async function main() {
   const started = Date.now();
-  await Promise.all([buildMissions(), buildCatalog(), buildEarth(), buildDSN(), buildWeather(), buildLaunches()]);
+  await Promise.all([buildMissions(), buildCatalog(), buildEarth(), buildDSN(), buildWeather(), buildDailyIndices(), buildLaunches()]);
   const manifest = {
     generated_at: generatedAt,
     duration_ms: Date.now() - started,
@@ -350,7 +410,7 @@ async function main() {
     statuses,
   };
   await writeJSON('manifest.json', manifest);
-  const optionalSources = new Set(['hapi_maven', 'hapi_soho']);
+  const optionalSources = new Set(['hapi_maven', 'hapi_soho', 'sepc_daily']);
   const failures = Object.entries(statuses).filter(([name, status]) => !status.ok && !optionalSources.has(name));
   console.log(`数据快照已更新：${generatedAt}`);
   for (const [name, status] of Object.entries(statuses)) {

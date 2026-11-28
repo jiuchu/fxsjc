@@ -16,7 +16,7 @@ const viewMeta = {
   solar: { eyebrow: 'HELIOCENTRIC / HGI', title: '太阳系', description: '深空任务日心位置 · 距离采用对数压缩', source: 'NASA HAPI · NASA SSC · CelesTrak' },
   earth: { eyebrow: 'GEOCENTRIC / TEME + GSE', title: '地球轨道', description: '空间站 TLE 推算与 SSC 近地星历 · 轨道半径按真实比例', source: 'CelesTrak GP · NASA SSC' },
   dsn: { eyebrow: 'DEEP SPACE NETWORK / LINK STATUS', title: '深空网络', description: '天线、目标、距离与往返光行时', source: 'NASA DSN Now' },
-  weather: { eyebrow: 'SOLAR WIND / RTSW', title: '空间天气', description: '太阳风速度、密度与温度', source: 'NOAA SWPC' },
+  weather: { eyebrow: 'SOLAR WIND / DAILY INDICES', title: '空间天气', description: '太阳风分钟级记录与每日环境指数', source: 'NOAA SWPC · 国家空间科学中心 SEPC' },
   launches: { eyebrow: 'LAUNCH LIBRARY 2 / FUTURE NET', title: '发射计划', description: '未来发射任务与状态', source: 'Launch Library 2' },
 };
 
@@ -35,6 +35,7 @@ const state = {
   earth: { objects: [] },
   dsn: { dishes: [] },
   weather: { samples: [] },
+  spaceEnvironment: { records: [] },
   launches: { launches: [] },
   manifest: { statuses: {} },
   sources: [],
@@ -129,7 +130,7 @@ function dsnForMission(mission) {
   if (!code) return null;
   for (const dish of state.dsn.dishes) {
     const target = dish.targets.find((item) => item.code === code);
-    if (target) return { dish, target };
+    if (target) return { ...target, dish };
   }
   return null;
 }
@@ -203,7 +204,7 @@ function switchView(view) {
   if (dataMode) {
     if (view === 'dsn') $('#data-view').innerHTML = renderDSN(state.dsn);
     if (view === 'weather') {
-      $('#data-view').innerHTML = renderWeather(state.weather);
+      $('#data-view').innerHTML = renderWeather(state.weather, state.spaceEnvironment);
       bindWeatherChart($('#data-view'));
     }
     if (view === 'launches') $('#data-view').innerHTML = renderLaunches(state.launches);
@@ -239,7 +240,7 @@ function resetTime() {
 function renderSources() {
   const statusFor = {
     ssc: ['ssc_catalog', 'ssc_iss'], hapi: ['hapi_voyager1', 'hapi_newhorizons'], celestrak: ['celestrak_stations'],
-    dsn: ['dsn'], swpc: ['swpc'], ll2: ['launch_library'],
+    dsn: ['dsn'], swpc: ['swpc'], ll2: ['launch_library'], sepc: ['sepc_daily'],
   };
   $('#source-list').innerHTML = state.sources.map((source) => {
     const keys = statusFor[source.id];
@@ -332,7 +333,7 @@ async function init() {
     $('#loading-state').innerHTML = `<strong>三维画布不可用</strong><small>${escapeHTML(error.message)}</small>`;
   }
 
-  const names = ['manifest.json', 'sources.json', 'catalog.json', 'missions.json', 'earth.json', 'dsn.json', 'weather.json', 'launches.json'];
+  const names = ['manifest.json', 'sources.json', 'catalog.json', 'missions.json', 'earth.json', 'dsn.json', 'weather.json', 'space-environment.json', 'launches.json'];
   const results = await Promise.allSettled(names.map(loadJSON));
   const values = Object.fromEntries(names.map((name, index) => [name.replace('.json', ''), results[index].status === 'fulfilled' ? results[index].value : null]));
   state.manifest = values.manifest ?? { statuses: {} };
@@ -342,6 +343,7 @@ async function init() {
   state.earth = values.earth ?? state.earth;
   state.dsn = values.dsn ?? state.dsn;
   state.weather = values.weather ?? state.weather;
+  state.spaceEnvironment = values['space-environment'] ?? state.spaceEnvironment;
   state.launches = values.launches ?? state.launches;
 
   scene?.setSolarData(state.missionData);

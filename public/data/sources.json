@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T07:30:00Z",
+  "generated_at": "2026-11-28T08:45:18.818Z",
   "sources": [
     {
       "id": "ssc",
@@ -53,6 +53,15 @@
       "url": "https://thespacedevs.com/llapi",
       "kind": "发射计划",
       "note": "仅保留 NET 不早于快照时间的记录，并按状态过滤。",
+      "access": "定时快照"
+    },
+    {
+      "id": "sepc",
+      "name": "Space Environment Prediction Center, NSSC",
+      "short_name": "国家空间科学中心 SEPC",
+      "url": "http://www.sepc.ac.cn/dailyReport_chn.php",
+      "kind": "每日环境数据",
+      "note": "提供 F10.7、太阳黑子数、耀斑计数和 Ap 指数；日值不是实时观测。",
       "access": "定时快照"
     },
     {
