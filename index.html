@@ -25,12 +25,16 @@
           <button class="view-tab" data-view="launches" role="tab" aria-selected="false"><span>05</span>发射计划</button>
         </nav>
         <div class="top-actions">
+          <button id="detail-toggle" class="icon-button" aria-label="打开详情" aria-controls="detail-panel" aria-expanded="false" title="详情">
+            <svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"></path><circle cx="9" cy="5" r="1.5"></circle><circle cx="15" cy="12" r="1.5"></circle><circle cx="10" cy="19" r="1.5"></circle></svg>
+          </button>
           <button id="source-button" class="icon-button" aria-label="查看数据来源" title="数据来源">
             <svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"></path><circle cx="9" cy="5" r="2"></circle><circle cx="15" cy="12" r="2"></circle><circle cx="8" cy="19" r="2"></circle></svg>
           </button>
           <span id="sync-status" class="sync-status"><i></i>读取数据</span>
         </div>
       </header>
+      <div id="health-banner" class="health-banner" role="status" hidden><span id="health-banner-text"></span><button id="health-details" type="button">查看来源</button></div>
 
       <main class="workspace">
         <aside class="mission-rail" id="mission-rail">
@@ -57,6 +61,7 @@
             <div class="hud-frame" aria-hidden="true"><i></i><i></i><i></i><i></i><span class="hud-axis-x"></span><span class="hud-axis-y"></span></div>
             <div id="map-labels" class="map-labels"></div>
             <div id="loading-state" class="loading-state"><span class="loader-orbit"></span><strong>建立轨道坐标系</strong><small>读取公开星历与轨道根数</small></div>
+            <div id="scene-error" class="error-card" hidden><strong>三维画布不可用</strong><p id="scene-error-text"></p><button id="retry-scene" type="button">重新加载</button></div>
 
             <div class="scene-heading">
               <div class="eyebrow" id="view-eyebrow">HELIOCENTRIC / HGI</div>
@@ -86,14 +91,14 @@
             <div id="data-view" class="data-view" hidden></div>
 
             <div class="timeline" id="timeline">
-              <div class="timeline-top"><span>时间轴</span><strong id="timeline-time">当前</strong></div>
+              <div class="timeline-top"><span>时间轴<small id="timeline-range" class="timeline-range">±24 小时</small></span><strong id="timeline-time">当前</strong></div>
               <div class="timeline-controls">
                 <button id="time-back" aria-label="向前一小时">−1h</button>
                 <input id="time-slider" type="range" min="-24" max="24" value="0" step="0.25" aria-label="时间偏移小时" />
                 <button id="time-forward" aria-label="向后一小时">+1h</button>
                 <button id="time-now" class="now-button">回到当前</button>
               </div>
-              <div class="timeline-labels"><span>−24 小时</span><span>当前</span><span>+24 小时</span></div>
+              <div class="timeline-labels"><span id="timeline-min-label">−24 小时</span><span id="timeline-center-label">当前</span><span id="timeline-max-label">+24 小时</span></div>
             </div>
 
             <div class="scale-legend" id="scale-legend"><span class="legend-line"></span>1 AU = 149,597,870.7 km</div>
@@ -114,8 +119,8 @@
     </div>
 
     <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
-    <aside id="source-drawer" class="source-drawer" aria-hidden="true">
-      <div class="drawer-heading"><div><span>DATA PROVENANCE</span><h2>数据来源</h2></div><button id="close-sources" class="plain-button" aria-label="关闭数据来源">×</button></div>
+    <aside id="source-drawer" class="source-drawer" role="dialog" aria-modal="true" aria-labelledby="source-drawer-title" aria-hidden="true" inert>
+      <div class="drawer-heading"><div><span>DATA PROVENANCE</span><h2 id="source-drawer-title">数据来源</h2></div><button id="close-sources" class="plain-button" aria-label="关闭数据来源">×</button></div>
       <p class="drawer-intro">每个位置、信号和天气记录都保留采样时刻。星历覆盖未来时段时，只表示可预测，不表示已有未来观测。</p>
       <div id="source-list" class="source-list"></div>
       <div class="provenance-key">

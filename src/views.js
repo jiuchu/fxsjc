@@ -4,56 +4,87 @@ function latestSample(data) {
   return data.samples?.at(-1) ?? null;
 }
 
-function weatherPolyline(samples, key, width, height, minimum, maximum, color, area = false) {
-  const left = 48;
+function weatherSelection(samples = []) {
+  const valid = samples.filter((sample) => Number.isFinite(Date.parse(sample.sample_time))
+    && [sample.speed_km_s, sample.density_cm3, sample.temperature_k].every(Number.isFinite))
+    .sort((a, b) => Date.parse(a.sample_time) - Date.parse(b.sample_time));
+  if (!valid.length) return null;
+  const latest = valid.at(-1);
+  let primary = valid.filter((sample) => sample.source === latest.source);
+  if (primary.length < 2) primary = valid;
+  const start = Date.parse(primary[0].sample_time);
+  const end = Date.parse(primary.at(-1).sample_time);
+  return {
+    sample: primary.at(-1),
+    samples: primary,
+    source: primary.at(-1).source || '—',
+    spanMinutes: Math.max(1, Math.round((end - start) / 60000)),
+    start: new Date(start),
+    end: new Date(end),
+  };
+}
+
+function compactWeatherValue(value) {
+  if (Math.abs(value) >= 1000) return `${(value / 1000).toFixed(Math.abs(value) >= 10000 ? 0 : 1)}k`;
+  return value.toFixed(Math.abs(value) < 10 ? 1 : 0);
+}
+
+function weatherPolyline(samples, key, color, label, unit, formatter = compactWeatherValue) {
+  const width = 860;
+  const height = 140;
+  const left = 62;
   const right = 18;
   const top = 16;
-  const bottom = 28;
+  const bottom = 30;
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
-  const range = maximum - minimum || 1;
-  const points = samples.map((sample, index) => {
-    const x = left + index / Math.max(1, samples.length - 1) * plotWidth;
-    const y = top + (1 - (sample[key] - minimum) / range) * plotHeight;
+  const values = samples.map((sample) => sample[key]);
+  let minimum = Math.min(...values);
+  let maximum = Math.max(...values);
+  if (minimum === maximum) {
+    minimum -= 1;
+    maximum += 1;
+  } else {
+    const padding = (maximum - minimum) * 0.12;
+    minimum -= padding;
+    maximum += padding;
+  }
+  const start = Date.parse(samples[0].sample_time);
+  const end = Date.parse(samples.at(-1).sample_time);
+  const points = samples.map((sample) => {
+    const x = left + (Date.parse(sample.sample_time) - start) / Math.max(1, end - start) * plotWidth;
+    const y = top + (1 - (sample[key] - minimum) / (maximum - minimum)) * plotHeight;
     return [x, y];
   });
   const line = points.map(([x, y], index) => `${index ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
-  const areaPath = area ? `${line} L${points.at(-1)?.[0] ?? left},${height - bottom} L${left},${height - bottom} Z` : '';
-  return { line, areaPath, points, color };
+  const grid = Array.from({ length: 3 }, (_, index) => {
+    const y = top + index / 2 * plotHeight;
+    const value = maximum - index / 2 * (maximum - minimum);
+    return `<line class="mini-grid" x1="${left}" y1="${y}" x2="${width - right}" y2="${y}"></line><text class="chart-axis" x="${left - 10}" y="${y + 3}" text-anchor="end">${formatter(value)}</text>`;
+  }).join('');
+  const step = Math.max(1, Math.floor(samples.length / 8));
+  const dots = points.map(([x, y], index) => ({ x, y, index }))
+    .filter(({ index }) => index % step === 0 || index === points.length - 1)
+    .map(({ x, y, index }) => {
+      const sample = samples[index];
+      return `<circle class="mini-dot" cx="${x}" cy="${y}" r="3" fill="${color}"><title>${escapeHTML(formatBeijing(sample.sample_time, true))} · ${sample[key].toFixed(key === 'density_cm3' ? 2 : 1)} ${unit}</title></circle>`;
+    }).join('');
+  return `<svg class="weather-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHTML(`${label}，${formatBeijing(samples[0].sample_time, true)} 至 ${formatBeijing(samples.at(-1).sample_time, true)}，单位 ${unit}`)}">
+    ${grid}
+    <path class="mini-line" d="${line}" stroke="${color}"></path>
+    ${dots}
+    <text class="chart-axis" x="${left}" y="${height - 7}">${escapeHTML(formatBeijing(samples[0].sample_time).slice(5, 16))}</text>
+    <text class="chart-axis" x="${width - right}" y="${height - 7}" text-anchor="end">${escapeHTML(formatBeijing(samples.at(-1).sample_time).slice(5, 16))}</text>
+  </svg>`;
 }
 
-function weatherChart(samples) {
-  const width = 860;
-  const height = 250;
-  const speeds = samples.map((sample) => sample.speed_km_s);
-  const densities = samples.map((sample) => sample.density_cm3);
-  const temperatures = samples.map((sample) => sample.temperature_k);
-  const speed = weatherPolyline(samples, 'speed_km_s', width, height, Math.min(...speeds) * 0.96, Math.max(...speeds) * 1.02, '#77e4f4', true);
-  const density = weatherPolyline(samples, 'density_cm3', width, height, Math.min(...densities) * 0.9, Math.max(...densities) * 1.05, '#ffc46b');
-  const temperature = weatherPolyline(samples, 'temperature_k', width, height, Math.min(...temperatures) * 0.9, Math.max(...temperatures) * 1.05, '#b5a2ff');
-  const speedTop = Math.max(...speeds) * 1.02;
-  const speedBottom = Math.min(...speeds) * 0.96;
-  const grid = Array.from({ length: 5 }, (_, index) => {
-    const y = 16 + index / 4 * (height - 44);
-    const label = speedTop - index / 4 * (speedTop - speedBottom);
-    return `<line class="chart-grid" x1="48" y1="${y}" x2="${width - 18}" y2="${y}"></line><text class="chart-axis" x="38" y="${y + 3}" text-anchor="end">${Math.round(label)}</text>`;
-  }).join('');
-  const dots = speed.points.filter((_, index) => index % 18 === 0 || index === speed.points.length - 1).map(([x, y], index) => {
-    const sampleIndex = index === Math.floor((speed.points.length - 1) / 18) ? samples.length - 1 : index * 18;
-    const sample = samples[sampleIndex] ?? samples.at(-1);
-    return `<circle class="chart-dot" cx="${x}" cy="${y}" r="3"><title>${escapeHTML(formatBeijing(sample.sample_time, true))} · ${sample.speed_km_s.toFixed(1)} km/s</title></circle>`;
-  }).join('');
-  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="最近三小时太阳风速度、密度和温度">
-    <defs><linearGradient id="weatherGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#77e4f4" stop-opacity=".22"></stop><stop offset="100%" stop-color="#77e4f4" stop-opacity="0"></stop></linearGradient></defs>
-    ${grid}
-    <path class="chart-area" d="${speed.areaPath}"></path>
-    <path class="chart-line" data-series="temperature" d="${temperature.line}" style="stroke:#b5a2ff;opacity:.72"></path>
-    <path class="chart-line" data-series="density" d="${density.line}" style="stroke:#ffc46b;opacity:.72"></path>
-    <path class="chart-line" data-series="speed" d="${speed.line}"></path>
-    ${dots}
-    <text class="chart-axis" x="48" y="${height - 7}">${escapeHTML(formatBeijing(samples[0]?.sample_time).slice(5))}</text>
-    <text class="chart-axis" x="${width - 18}" y="${height - 7}" text-anchor="end">${escapeHTML(formatBeijing(samples.at(-1)?.sample_time).slice(5))}</text>
-  </svg>`;
+function weatherChart(selection) {
+  const series = [
+    ['speed_km_s', '#77e4f4', '太阳风速度', 'km/s'],
+    ['density_cm3', '#ffc46b', '质子密度', 'cm⁻³'],
+    ['temperature_k', '#b6a5ff', '质子温度', 'K'],
+  ];
+  return `<div class="weather-chart-grid">${series.map(([key, color, label, unit]) => `<article class="weather-chart-card"><div class="weather-chart-title"><span>${label}</span><small>${unit}</small></div><div class="weather-chart-meta">${escapeHTML(formatBeijing(selection.start, true))} — ${escapeHTML(formatBeijing(selection.end, true))} · 北京</div>${weatherPolyline(selection.samples, key, color, label, unit)}</article>`).join('')}</div>`;
 }
 
 function renderDailyIndices(data) {
@@ -65,29 +96,18 @@ function renderDailyIndices(data) {
 }
 
 export function renderWeather(data, dailyIndices = { records: [] }) {
-  const sample = latestSample(data);
-  if (!sample) return '<div class="view-empty">太阳风快照不可用。请查看数据来源面板中的上游状态。</div>';
+  const selection = weatherSelection(data.samples);
+  if (!selection) return '<div class="view-empty">太阳风快照不可用。请查看数据来源面板中的上游状态。</div>';
+  const sample = selection.sample;
   return `<div class="data-view-header"><div><h2>太阳风与日地环境</h2><p>NOAA SWPC 分钟级太阳风 · 空间环境预报中心每日环境数据</p></div><div class="data-stamp">最近采样<strong>${escapeHTML(formatBeijing(sample.sample_time, true))} 北京</strong>快照 ${escapeHTML(formatBeijing(data.generated_at))} 北京</div></div>
     <div class="kpi-grid">
       <div class="kpi cyan"><span class="kpi-label">太阳风速度</span><strong>${sample.speed_km_s.toFixed(1)}</strong><small>km/s</small></div>
       <div class="kpi amber"><span class="kpi-label">质子密度</span><strong>${sample.density_cm3.toFixed(2)}</strong><small>粒子 / cm³</small></div>
       <div class="kpi"><span class="kpi-label">质子温度</span><strong>${(sample.temperature_k / 1000).toFixed(1)}k</strong><small>K</small></div>
-      <div class="kpi"><span class="kpi-label">主源</span><strong style="font-size:18px">${escapeHTML(sample.source || '—')}</strong><small>RTSW Wind</small></div>
+      <div class="kpi"><span class="kpi-label">主源</span><strong style="font-size:18px">${escapeHTML(selection.source)}</strong><small>与下方曲线同一来源</small></div>
     </div>
-    <div class="panel-card"><div class="panel-card-heading"><span>最近三小时变化</span><small>点击图例可显示或隐藏</small></div><div class="chart-wrap">${weatherChart(data.samples)}</div><div class="chart-legend"><span data-legend="speed"><i></i>速度 · km/s</span><span class="density" data-legend="density"><i></i>密度 · cm⁻³</span><span class="temperature" data-legend="temperature"><i></i>温度 · K</span></div></div>
+    <div class="panel-card"><div class="panel-card-heading"><span>最近 ${selection.spanMinutes} 分钟变化</span><small>北京时间 · 三图分别使用真实单位</small></div>${weatherChart(selection)}</div>
     ${renderDailyIndices(dailyIndices)}`;
-}
-
-export function bindWeatherChart(root) {
-  root.querySelectorAll('[data-legend]').forEach((button) => {
-    button.style.cursor = 'pointer';
-    button.addEventListener('click', () => {
-      const path = root.querySelector(`[data-series="${button.dataset.legend}"]`);
-      if (!path) return;
-      path.style.display = path.style.display === 'none' ? '' : 'none';
-      button.style.opacity = path.style.display === 'none' ? '.35' : '1';
-    });
-  });
 }
 
 function formatDishDistance(distance) {
@@ -122,7 +142,9 @@ function countdown(net) {
 export function renderLaunches(data) {
   if (!data.launches.length) return '<div class="view-empty">当前快照没有 NET 在未来且状态有效的发射记录。</div>';
   const cards = data.launches.map((launch) => `<article class="launch-card"><div class="launch-time"><strong>${escapeHTML(formatBeijing(launch.net).slice(5, 16))}</strong><small>${escapeHTML(formatBeijing(launch.net).slice(0, 4))} · 北京</small></div><div class="launch-name"><strong>${escapeHTML(launch.name)}</strong><small>${escapeHTML(launch.mission || launch.rocket || '任务信息待更新')}</small><span class="launch-status"><i></i>${escapeHTML(launch.status)}</span></div><div class="launch-provider"><strong>${escapeHTML(launch.provider_abbrev || launch.provider)}</strong><small>${escapeHTML(launch.rocket)}</small></div><div class="launch-site"><strong>${escapeHTML(launch.pad)}</strong><small data-countdown="${escapeHTML(launch.net)}">${countdown(launch.net)}</small></div></article>`).join('');
-  return `<div class="data-view-header"><div><h2>发射计划</h2><p>仅显示 NET 不早于快照时间且未成功、失败或部分失败的记录</p></div><div class="data-stamp">未来记录<strong>${data.count} 次</strong>快照 ${escapeHTML(formatBeijing(data.generated_at))} 北京</div></div><div class="launch-list">${cards}</div>`;
+  const coverage = Number.isFinite(data.upstream_count) && data.upstream_count > data.launches.length
+    ? `<div class="launch-coverage">当前显示 ${data.launches.length} / ${data.upstream_count} 条近期记录；上游返回按时间排序的前一批记录。</div>` : '';
+  return `<div class="data-view-header"><div><h2>发射计划</h2><p>仅显示 NET 不早于快照时间且未成功、失败或部分失败的记录</p></div><div class="data-stamp">未来记录<strong>${data.count} 次</strong>快照 ${escapeHTML(formatBeijing(data.generated_at))} 北京</div></div>${coverage}<div class="launch-list">${cards}</div>`;
 }
 
 export function updateCountdowns(root) {

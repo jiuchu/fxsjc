@@ -2,10 +2,10 @@ import './styles.css';
 import { SpaceScene } from './scene.js';
 import {
   catalogMission, displayEarthName, earthState, escapeHTML, fetchLiveSSC, formatAu, formatBeijing,
-  formatClock, formatDistanceKm, loadJSON, pointAt, sourceURL,
+  formatClock, formatDistanceKm, loadJSON, pointAt, sourceURL, timeInRange, trajectoryRange,
 } from './data.js';
 import {
-  bindWeatherChart, renderDSN, renderLaunches, renderMissionDetail, renderViewOverview,
+  renderDSN, renderLaunches, renderMissionDetail, renderViewOverview,
   renderWeather, updateCountdowns,
 } from './views.js';
 
@@ -71,7 +71,9 @@ function earthTargets() {
 }
 
 function allTargets(includeCatalog = false) {
-  const targets = [...state.missionData.missions, ...state.extraMissions, ...earthTargets()];
+  const hasIssTle = state.earth.objects.some((object) => Number(object.NORAD_CAT_ID) === 25544);
+  const missions = state.missionData.missions.filter((mission) => !(hasIssTle && mission.id === 'iss'));
+  const targets = [...missions, ...state.extraMissions, ...earthTargets()];
   if (!includeCatalog) return targets;
   const known = new Set(targets.map((target) => target.id));
   return [...targets, ...state.catalog.catalog.filter((item) => !known.has(item.id)).map(catalogMission)];
@@ -135,16 +137,34 @@ function dsnForMission(mission) {
   return null;
 }
 
+function updateDetailToggle() {
+  const open = $('#detail-panel').classList.contains('has-selection') || $('#detail-panel').classList.contains('open');
+  $('#detail-toggle').setAttribute('aria-expanded', String(open));
+  $('#detail-toggle').setAttribute('aria-label', open ? '关闭详情' : '打开详情');
+}
+
+function setDetailOpen(open) {
+  $('#detail-panel').classList.toggle('open', open);
+  updateDetailToggle();
+}
+
+function closeDetail() {
+  $('#detail-panel').classList.remove('has-selection', 'open');
+  updateDetailToggle();
+}
+
 function renderDetail() {
   const target = state.selectedMission;
-  if (!target && ['dsn', 'weather', 'launches'].includes(state.view)) {
+  if (['dsn', 'weather', 'launches'].includes(state.view)) {
     $('#detail-content').innerHTML = renderViewOverview(state.view, state);
     $('#detail-panel').classList.remove('has-selection');
+    updateDetailToggle();
     return;
   }
   state.selectedPoint = targetPoint(target);
   $('#detail-content').innerHTML = renderMissionDetail(target, state.selectedPoint, { dsn: dsnForMission(target) });
   $('#detail-panel').classList.toggle('has-selection', Boolean(target));
+  updateDetailToggle();
 }
 
 async function selectTarget(id, options = {}) {
@@ -166,6 +186,7 @@ async function selectTarget(id, options = {}) {
       target.warning = trajectory.length ? null : 'SSC 当前没有返回可解析的位置记录。';
       if (!state.extraMissions.includes(target)) state.extraMissions.push(target);
       scene?.setEarthData(state.earth.objects, [...state.missionData.missions, ...state.extraMissions]);
+      if (state.selectedId === id) syncTimelineRange(true);
     } catch (error) {
       target.warning = `按需读取失败：${error.message}`;
     }
@@ -205,36 +226,71 @@ function switchView(view) {
     if (view === 'dsn') $('#data-view').innerHTML = renderDSN(state.dsn);
     if (view === 'weather') {
       $('#data-view').innerHTML = renderWeather(state.weather, state.spaceEnvironment);
-      bindWeatherChart($('#data-view'));
     }
     if (view === 'launches') $('#data-view').innerHTML = renderLaunches(state.launches);
     scene?.setMode('data');
     $('#visible-count').textContent = view === 'dsn' ? `${state.dsn.dishes.filter((dish) => dish.targets.length).length} 站` : view === 'weather' ? `${state.weather.samples.length} 条` : `${state.launches.launches.length} 次`;
   } else {
     scene?.setMode(view);
+    syncTimelineRange(false);
     $('#visible-count').textContent = view === 'solar' ? `${state.missionData.missions.filter((mission) => mission.category === 'deep' && mission.trajectory.length).length} 艘` : `${state.earth.objects.length + state.missionData.missions.filter((mission) => mission.category === 'earth' && mission.id !== 'iss' && mission.trajectory.length).length} 个`;
   }
   renderMissionList();
   renderDetail();
 }
 
+function timelineBounds() {
+  const hour = 3600000;
+  const range = trajectoryRange(state.selectedMission);
+  if (!range) return { min: -24, max: 24, start: state.baseTime - 24 * hour, end: state.baseTime + 24 * hour, range: null };
+  return {
+    min: Math.ceil((range.start - state.baseTime) / hour * 4) / 4,
+    max: Math.floor((range.end - state.baseTime) / hour * 4) / 4,
+    start: new Date(range.start),
+    end: new Date(range.end),
+    range,
+  };
+}
+
+function syncTimelineRange(force = false) {
+  const bounds = timelineBounds();
+  const slider = $('#time-slider');
+  slider.min = String(bounds.min);
+  slider.max = String(Math.max(bounds.min + 0.25, bounds.max));
+  $('#timeline-min-label').textContent = formatBeijing(bounds.start);
+  $('#timeline-max-label').textContent = formatBeijing(bounds.end);
+  $('#timeline-center-label').textContent = bounds.min <= 0 && bounds.max >= 0 ? '当前' : '数据范围';
+  const stale = bounds.range && !timeInRange(bounds.range, new Date());
+  const duration = (bounds.end - bounds.start) / 3600000;
+  $('#timeline-range').textContent = bounds.range
+    ? stale ? `星历已过期 · ${duration.toFixed(1)} 小时` : `星历覆盖 ${duration.toFixed(1)} 小时`
+    : state.selectedMission?.category === 'earth-gp' ? 'TLE 推算 · ±24 小时' : '±24 小时';
+  const next = Math.max(bounds.min, Math.min(bounds.max, state.timeOffset));
+  if (force || next !== state.timeOffset) updateTimeline(next);
+  else slider.value = String(next);
+}
+
 function updateTimeline(value) {
-  state.timeOffset = Math.max(-24, Math.min(24, Number(value)));
+  const bounds = timelineBounds();
+  state.timeOffset = Math.max(bounds.min, Math.min(bounds.max, Number(value)));
   $('#time-slider').value = String(state.timeOffset);
   const time = selectedTime();
-  const predicted = time.getTime() > Date.now();
-  $('#timeline-time').textContent = `${formatBeijing(time, true)} · ${predicted ? '预测' : state.timeOffset === 0 ? '当前' : '历史'}`;
+  const range = trajectoryRange(state.selectedMission);
+  const stale = range && !timeInRange(range, new Date());
+  const label = stale ? '数据已过期' : time.getTime() > Date.now() ? '预测' : state.timeOffset === 0 ? '当前' : '历史';
+  $('#timeline-time').textContent = `${formatBeijing(time, true)} · ${label}`;
   scene?.updateTime(time);
   if (state.selectedMission) {
     state.selectedPoint = targetPoint(state.selectedMission, time);
     renderDetail();
   }
+  renderMissionList();
 }
 
 function resetTime() {
   state.baseTime = Date.now();
   state.timeOffset = 0;
-  updateTimeline(0);
+  syncTimelineRange(true);
 }
 
 function renderSources() {
@@ -246,14 +302,60 @@ function renderSources() {
     const keys = statusFor[source.id];
     const statuses = keys?.map((key) => state.manifest.statuses?.[key]).filter(Boolean) ?? [];
     const ok = statuses.length ? statuses.every((status) => status.ok) : null;
+    const partial = statuses.some((status) => status.ok) && statuses.some((status) => !status.ok);
     const latest = statuses.map((status) => status.fetched_at).sort().at(-1);
-    const statusText = ok == null ? '参考资料' : ok ? '已接入' : '上游异常';
+    const statusText = ok == null ? '参考资料' : partial ? '部分异常' : ok ? '已接入' : '上游异常';
     return `<a class="source-card" href="${source.url}" target="_blank" rel="noopener noreferrer"><div class="source-card-top"><strong>${escapeHTML(source.short_name)}</strong><small style="color:${ok === false ? '#ff7e8d' : ok === true ? '#74e6b1' : '#78909e'}">${statusText}</small></div><p>${escapeHTML(source.note)}</p><div class="source-card-foot"><span>${escapeHTML(source.kind)} · ${escapeHTML(source.access)}</span><span>${latest ? `${formatBeijing(latest)} 北京` : '未计入快照'}</span></div></a>`;
   }).join('');
 }
 
+function renderHealth() {
+  const statusLabels = {
+    ssc_catalog: 'SSC 目录', ssc_iss: 'SSC 空间站', hapi_voyager1: '旅行者 1 号', hapi_voyager2: '旅行者 2 号',
+    hapi_newhorizons: '新视野号', hapi_psp: '帕克', hapi_juno: '朱诺号', hapi_solarorbiter: '太阳轨道飞行器',
+    hapi_juice: 'JUICE', hapi_bepicolombo: 'BepiColombo', hapi_psyche: '灵神星', hapi_maven: 'MAVEN',
+    hapi_soho: 'SOHO', celestrak_stations: 'CelesTrak', ssc_earth: 'SSC 近地', dsn: 'DSN', swpc: '太阳风',
+    launch_library: '发射计划', sepc_daily: '每日环境',
+  };
+  const optional = new Set(['hapi_maven', 'hapi_soho', 'sepc_daily']);
+  const entries = Object.entries(state.manifest.statuses ?? {}).filter(([, status]) => status);
+  const failed = entries.filter(([, status]) => !status.ok);
+  const criticalFailed = failed.filter(([key]) => !optional.has(key));
+  const generated = Date.parse(state.missionData.generated_at);
+  const ageHours = Number.isFinite(generated) ? (Date.now() - generated) / 3600000 : null;
+  const stale = ageHours != null && ageHours > 6;
+  const failedNames = failed.map(([key]) => statusLabels[key] ?? key).join('、');
+  let text = '快照就绪';
+  let tone = 'ok';
+  if (criticalFailed.length) {
+    text = `核心数据异常 · ${criticalFailed.map(([key]) => statusLabels[key] ?? key).join('、')}`;
+    tone = 'error';
+  } else if (failed.length) {
+    text = `核心源正常 · ${failed.length} 个可选源异常`;
+    tone = 'warn';
+  } else if (stale) {
+    text = `快照已过期 · ${ageHours.toFixed(1)} 小时前`;
+    tone = 'warn';
+  } else if (ageHours != null) {
+    text = `快照就绪 · ${ageHours.toFixed(1)} 小时前`;
+  }
+  const status = $('#sync-status');
+  status.classList.remove('ok', 'warn', 'error');
+  status.classList.add(tone);
+  status.lastChild.textContent = text;
+  const banner = $('#health-banner');
+  const showBanner = tone !== 'ok';
+  banner.hidden = !showBanner;
+  banner.classList.toggle('error', tone === 'error');
+  if (showBanner) {
+    const details = [failed.length ? `异常：${failedNames}` : '', stale ? `快照时间：${formatBeijing(state.missionData.generated_at)} 北京` : ''].filter(Boolean).join(' · ');
+    $('#health-banner-text').textContent = details || text;
+  }
+}
+
 function openSources() {
   renderSources();
+  $('#source-drawer').inert = false;
   $('#source-drawer').classList.add('open');
   $('#source-drawer').setAttribute('aria-hidden', 'false');
   $('#drawer-backdrop').hidden = false;
@@ -263,6 +365,7 @@ function openSources() {
 function closeSources() {
   $('#source-drawer').classList.remove('open');
   $('#source-drawer').setAttribute('aria-hidden', 'true');
+  $('#source-drawer').inert = true;
   $('#drawer-backdrop').hidden = true;
   $('#source-button').focus();
 }
@@ -294,15 +397,23 @@ function bindEvents() {
     state.selectedId = null;
     state.selectedMission = null;
     scene?.setSelected(null);
-    $('#detail-panel').classList.remove('has-selection');
+    closeDetail();
     renderMissionList();
     renderDetail();
     history.replaceState(null, '', location.pathname + location.search);
   });
+  $('#detail-toggle').addEventListener('click', () => {
+    const panel = $('#detail-panel');
+    const open = !panel.classList.contains('has-selection') && !panel.classList.contains('open');
+    if (panel.classList.contains('has-selection')) closeDetail();
+    else setDetailOpen(open);
+  });
   $('#source-button').addEventListener('click', openSources);
   $('#about-button').addEventListener('click', openSources);
+  $('#health-details').addEventListener('click', openSources);
   $('#close-sources').addEventListener('click', closeSources);
   $('#drawer-backdrop').addEventListener('click', closeSources);
+  $('#retry-scene').addEventListener('click', () => location.reload());
   $('#catalog-button').addEventListener('click', () => $('.workspace').classList.toggle('mobile-rail-open'));
   document.addEventListener('keydown', (event) => {
     if (event.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
@@ -312,7 +423,20 @@ function bindEvents() {
     }
     if (event.key === 'Escape') {
       if ($('#source-drawer').classList.contains('open')) closeSources();
+      else if ($('#detail-panel').classList.contains('open') || $('#detail-panel').classList.contains('has-selection')) closeDetail();
       else $('.workspace').classList.remove('mobile-rail-open');
+    }
+    if (event.key === 'Tab' && $('#source-drawer').classList.contains('open')) {
+      const focusable = [...$('#source-drawer').querySelectorAll('a[href], button:not([disabled]), input:not([disabled])')];
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
     }
   });
 }
@@ -330,7 +454,8 @@ async function init() {
     scene = new SpaceScene($('#space-canvas'), $('#scene-container'), $('#map-labels'), (id) => selectTarget(id));
   } catch (error) {
     console.error(error);
-    $('#loading-state').innerHTML = `<strong>三维画布不可用</strong><small>${escapeHTML(error.message)}</small>`;
+    $('#scene-error-text').textContent = `${error.message}。数据视图仍可使用，三维轨道需要支持 WebGL 的浏览器。`;
+    $('#scene-error').hidden = false;
   }
 
   const names = ['manifest.json', 'sources.json', 'catalog.json', 'missions.json', 'earth.json', 'dsn.json', 'weather.json', 'space-environment.json', 'launches.json'];
@@ -349,16 +474,17 @@ async function init() {
   scene?.setSolarData(state.missionData);
   scene?.setEarthData(state.earth.objects, state.missionData.missions);
   $('#snapshot-time').textContent = formatBeijing(state.missionData.generated_at);
-  const critical = ['ssc_catalog', 'hapi_voyager1', 'celestrak_stations', 'dsn', 'swpc', 'launch_library'];
-  const healthy = critical.every((key) => state.manifest.statuses?.[key]?.ok);
-  $('#sync-status').classList.add(healthy ? 'ok' : 'error');
-  $('#sync-status').lastChild.textContent = healthy ? '快照就绪' : '部分源异常';
+  renderHealth();
   renderMissionList();
   switchView('solar');
   $('#loading-state').classList.add('done');
+  $('#loading-state').setAttribute('aria-hidden', 'true');
+  $('#loading-state').inert = true;
+  setTimeout(() => { $('#loading-state').hidden = true; }, 450);
 
   const hash = decodeURIComponent(location.hash.slice(1));
   if (hash && findTarget(hash)) await selectTarget(hash, { initial: true });
+  else if (findTarget('voyager1')) await selectTarget('voyager1', { initial: true });
 
   const failed = results.filter((result) => result.status === 'rejected');
   if (failed.length) toast(`${failed.length} 个数据文件读取失败，已保留可用的视图。`);
@@ -366,5 +492,11 @@ async function init() {
 
 init().catch((error) => {
   console.error(error);
-  $('#loading-state').innerHTML = `<strong>数据舱初始化失败</strong><small>${escapeHTML(error.message)}</small>`;
+  const loading = $('#loading-state');
+  loading.hidden = false;
+  loading.inert = false;
+  loading.removeAttribute('aria-hidden');
+  loading.classList.remove('done');
+  loading.innerHTML = `<strong>数据舱初始化失败</strong><small>${escapeHTML(error.message)}</small><button id="retry-init" type="button">重新加载</button>`;
+  $('#retry-init').addEventListener('click', () => location.reload());
 });

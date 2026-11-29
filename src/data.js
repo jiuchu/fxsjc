@@ -106,6 +106,19 @@ export function pointAt(trajectory, time) {
   return nearest;
 }
 
+export function trajectoryRange(target) {
+  if (!target || target.category === 'earth-gp' || !target.trajectory?.length) return null;
+  const start = Date.parse(target.trajectory[0].sample_time);
+  const end = Date.parse(target.trajectory.at(-1).sample_time);
+  return Number.isFinite(start) && Number.isFinite(end) ? { start, end } : null;
+}
+
+export function timeInRange(range, time) {
+  if (!range) return true;
+  const timestamp = Date.parse(time);
+  return Number.isFinite(timestamp) && timestamp >= range.start && timestamp <= range.end;
+}
+
 export function catalogMission(item) {
   return {
     id: item.id,

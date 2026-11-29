@@ -44,6 +44,7 @@ export class SpaceScene {
     this.labelLayer = labelLayer;
     this.onSelect = onSelect;
     this.mode = 'solar';
+    this.paused = false;
     this.scale = 'log';
     this.selectedId = null;
     this.time = new Date();
@@ -212,6 +213,22 @@ export class SpaceScene {
     return label;
   }
 
+  makeLabelInteractive(label) {
+    if (!label.missionId || label.element.dataset.interactive) return;
+    label.element.dataset.interactive = 'true';
+    label.element.setAttribute('role', 'button');
+    label.element.tabIndex = 0;
+    label.element.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.onSelect?.(label.missionId);
+    });
+    label.element.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      this.onSelect?.(label.missionId);
+    });
+  }
+
   removeLabelsFor(parent) {
     this.labels = this.labels.filter((label) => {
       if (label.parent !== parent) return true;
@@ -222,6 +239,7 @@ export class SpaceScene {
 
   setMode(mode) {
     this.mode = mode;
+    this.paused = mode === 'data';
     this.solarReference.visible = mode === 'solar';
     this.earthReference.visible = mode === 'earth';
     this.dynamic.visible = mode === 'solar' || mode === 'earth';
@@ -282,6 +300,7 @@ export class SpaceScene {
 
       const label = this.addLabel(this.dynamic, mission.code, new THREE.Vector3(), '', mission.color);
       label.missionId = mission.id;
+      this.makeLabelInteractive(label);
       this.missionObjects.set(mission.id, { mission, group, core, halo, ring, path, label, position: new THREE.Vector3() });
     }
     this.updateTime(this.time);
@@ -314,6 +333,7 @@ export class SpaceScene {
       this.pickables.push(core);
       const label = this.addLabel(this.dynamic, displayEarthName(object.OBJECT_NAME), new THREE.Vector3(), '', `#${color.getHexString()}`);
       label.missionId = id;
+      this.makeLabelInteractive(label);
       this.missionObjects.set(id, { mission: { id, name: displayEarthName(object.OBJECT_NAME), code: object.OBJECT_NAME, category: 'earth-gp', color: `#${color.getHexString()}`, object }, group, core, halo, label, position: new THREE.Vector3(), path: null });
     }
 
@@ -329,6 +349,7 @@ export class SpaceScene {
       this.pickables.push(core);
       const label = this.addLabel(this.dynamic, mission.code, new THREE.Vector3(), '', mission.color);
       label.missionId = mission.id;
+      this.makeLabelInteractive(label);
       this.missionObjects.set(mission.id, { mission, group, core, halo, label, position: new THREE.Vector3(), path: null });
     }
     this.updateTime(this.time);
@@ -433,11 +454,12 @@ export class SpaceScene {
       const parentVisible = (label.parent !== this.solarReference || this.mode === 'solar') && (label.parent !== this.earthReference || this.mode === 'earth');
       const visible = parentVisible && !behind && projected.z > -1 && projected.z < 1 && Math.abs(projected.x) < 1.08 && Math.abs(projected.y) < 1.08;
       label.element.style.opacity = visible ? '1' : '0';
-      label.element.style.pointerEvents = visible ? 'auto' : 'none';
+      label.element.style.pointerEvents = visible && label.missionId ? 'auto' : 'none';
       label.element.style.left = `${(projected.x * 0.5 + 0.5) * width}px`;
       label.element.style.top = `${(-projected.y * 0.5 + 0.5) * height}px`;
       if (label.missionId && this.mode === 'earth' && label.missionId !== this.selectedId && !label.missionId.includes('25544') && !label.textContent.includes('空间站') && !label.textContent.includes('实验舱')) {
         label.element.style.opacity = '0';
+        label.element.style.pointerEvents = 'none';
       }
     }
   }
@@ -453,6 +475,7 @@ export class SpaceScene {
 
   animate(now) {
     this.animationFrame = requestAnimationFrame(this.animate);
+    if (this.paused || document.hidden) return;
     if (this.cameraTween) {
       const progress = Math.min(1, (now - this.cameraTween.start) / 850);
       const eased = 1 - (1 - progress) ** 3;

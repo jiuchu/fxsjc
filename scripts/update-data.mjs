@@ -41,6 +41,7 @@ async function request(url, options = {}, attempts = 2) {
     } catch (error) {
       lastError = error;
       if (error.status === 403 || error.status === 404 || attempt === attempts - 1) break;
+      await new Promise((resolve) => setTimeout(resolve, 600 * 2 ** attempt));
     }
   }
   throw lastError;
