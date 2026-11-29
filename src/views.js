@@ -138,6 +138,8 @@ export function renderMissionDetail(mission, point, options = {}) {
   const badge = point ? provenanceLabel(point.provenance) : isEarthGP ? 'TLE 轨道推算' : '暂无位置';
   const source = isEarthGP ? 'CelesTrak' : mission.source;
   const dataset = isEarthGP ? `NORAD ${object.NORAD_CAT_ID}` : mission.dataset;
+  const positionTime = formatBeijing(point?.sample_time).split(' ');
+  const positionZone = positionTime[1] ? `${positionTime[1]} · 北京` : '北京';
   const rows = [
     ['数据源', source],
     ['数据集 / 编号', dataset],
@@ -158,7 +160,7 @@ export function renderMissionDetail(mission, point, options = {}) {
   }
   const warning = mission.warning ? `<div class="detail-section"><h3>数据状态</h3><p style="margin:0;color:#ffc46b;font-size:10px;line-height:1.8">${escapeHTML(mission.warning)}</p></div>` : '';
   return `<div class="detail-hero"><div class="detail-code">${escapeHTML(mission.code)}</div><h2>${escapeHTML(mission.name)}</h2><p>${escapeHTML(mission.agency)}<br>${escapeHTML(mission.description ?? '')}</p><span class="detail-badge ${point?.provenance === 'definitive' ? 'definitive' : ''}"><i></i>${escapeHTML(badge)}</span></div>
-    <div class="metric-grid"><div class="metric"><span>${radiusAu != null ? '日心距离' : '轨道半径'}</span><strong>${radiusAu != null ? formatAu(radiusAu) : Number.isFinite(radiusKm) ? formatDistanceKm(radiusKm) : '—'}</strong><small>${radiusAu != null ? 'HGI' : point?.coordinate_frame ?? '—'}</small></div><div class="metric"><span>${options.dsn ? '往返光行时' : '位置时刻'}</span><strong>${options.dsn ? formatLightTime(options.dsn.round_trip_seconds) : formatBeijing(point?.sample_time).slice(6)}</strong><small>${options.dsn ? '通信链路' : '北京'}</small></div></div>
+    <div class="metric-grid"><div class="metric"><span>${radiusAu != null ? '日心距离' : '轨道半径'}</span><strong>${radiusAu != null ? formatAu(radiusAu) : Number.isFinite(radiusKm) ? formatDistanceKm(radiusKm) : '—'}</strong><small>${radiusAu != null ? 'HGI' : point?.coordinate_frame ?? '—'}</small></div><div class="metric"><span>${options.dsn ? '往返光行时' : '位置时刻'}</span><strong>${options.dsn ? formatLightTime(options.dsn.round_trip_seconds) : positionTime[0]}</strong><small>${options.dsn ? '通信链路' : positionZone}</small></div></div>
     ${warning}<div class="detail-section"><h3>位置与来源</h3><dl class="data-rows">${rows.map(([label, value]) => `<div class="data-row"><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl><a class="source-link" href="${source === 'HAPI' ? 'https://cdaweb.gsfc.nasa.gov/hapi/' : source === 'CelesTrak' ? 'https://celestrak.org/' : 'https://sscweb.gsfc.nasa.gov/'}" target="_blank" rel="noopener noreferrer">查看官方来源<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"></path><path d="M18 13v7H4V6h7"></path></svg></a></div>`;
 }
 
