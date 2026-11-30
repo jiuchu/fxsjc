@@ -306,9 +306,12 @@ function renderSources() {
     const statuses = keys?.map((key) => state.manifest.statuses?.[key]).filter(Boolean) ?? [];
     const ok = statuses.length ? statuses.every((status) => status.ok) : null;
     const partial = statuses.some((status) => status.ok) && statuses.some((status) => !status.ok);
+    const retained = statuses.length > 0 && statuses.every((status) => status.retained);
     const latest = statuses.map((status) => status.fetched_at).sort().at(-1);
-    const statusText = ok == null ? '参考资料' : partial ? '部分异常' : ok ? '已接入' : '上游异常';
-    return `<a class="source-card" href="${source.url}" target="_blank" rel="noopener noreferrer"><div class="source-card-top"><strong>${escapeHTML(source.short_name)}</strong><small style="color:${ok === false ? '#ff7e8d' : ok === true ? '#74e6b1' : '#78909e'}">${statusText}</small></div><p>${escapeHTML(source.note)}</p><div class="source-card-foot"><span>${escapeHTML(source.kind)} · ${escapeHTML(source.access)}</span><span>${latest ? `${formatBeijing(latest)} 北京` : '未计入快照'}</span></div></a>`;
+    const warning = statuses.map((status) => status.warning).find(Boolean);
+    const statusText = ok == null ? '参考资料' : partial ? '部分异常' : retained ? '备用快照' : ok ? '已接入' : '上游异常';
+    const statusColor = ok === false ? '#ff7e8d' : retained ? '#f5c76b' : ok === true ? '#74e6b1' : '#78909e';
+    return `<a class="source-card" href="${source.url}" target="_blank" rel="noopener noreferrer"><div class="source-card-top"><strong>${escapeHTML(source.short_name)}</strong><small style="color:${statusColor}">${statusText}</small></div><p>${escapeHTML(source.note)}${warning ? `<br><small>${escapeHTML(warning)}</small>` : ''}</p><div class="source-card-foot"><span>${escapeHTML(source.kind)} · ${escapeHTML(source.access)}</span><span>${latest ? `${formatBeijing(latest)} 北京` : '未计入快照'}</span></div></a>`;
   }).join('');
 }
 

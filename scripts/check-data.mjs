@@ -29,6 +29,11 @@ assert(missionData.earth_position?.coordinate_frame === 'HGI' && Array.isArray(m
 assert(Array.isArray(earth.objects) && earth.objects.length >= 10, 'CelesTrak 空间站根数不足');
 assert(earth.objects.every((item) => item.NORAD_CAT_ID && item.EPOCH && Number.isFinite(item.MEAN_MOTION)), 'GP 根数缺少必要字段');
 assert(earth.objects.every((item) => generatedAt - Date.parse(item.EPOCH) <= 7 * 86400000), 'CelesTrak 根数超过 7 天未更新');
+const earthStatus = manifest.statuses.celestrak_stations;
+if (earthStatus?.retained) {
+  assert(earthStatus.fetched_at === earth.generated_at, 'CelesTrak 备用快照时刻与文件不一致');
+  assert(generatedAt - Date.parse(earthStatus.fetched_at) <= 48 * 3600000, 'CelesTrak 备用快照超过 48 小时');
+}
 assert(dsn.dishes.some((dish) => dish.targets.length > 0), 'DSN 没有目标记录');
 assert(weather.samples.length >= 60 && weather.samples.every((sample) => Number.isFinite(sample.speed_km_s)), '太阳风数据异常');
 const weatherTimes = weather.samples.map((sample) => Date.parse(sample.sample_time)).filter(Number.isFinite);

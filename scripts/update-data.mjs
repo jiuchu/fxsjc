@@ -324,7 +324,28 @@ async function buildEarth() {
     });
     statuses.celestrak_stations = { ok: true, count: objects.length, fetched_at: generatedAt };
   } catch (error) {
-    statuses.celestrak_stations = { ok: false, error: error.message, fetched_at: generatedAt };
+    try {
+      const previous = JSON.parse(await readFile(resolve(dataDir, 'earth.json'), 'utf8'));
+      const snapshotAge = Date.parse(generatedAt) - Date.parse(previous.generated_at);
+      const epochAge = Date.parse(generatedAt) - Date.parse(previous.latest_epoch);
+      if (!Array.isArray(previous.objects) || previous.objects.length < 10 || !Number.isFinite(snapshotAge) || !Number.isFinite(epochAge) || snapshotAge > 48 * 3600000 || epochAge > 48 * 3600000) {
+        throw new Error('上一份地球轨道快照超过 48 小时');
+      }
+      statuses.celestrak_stations = {
+        ok: true,
+        count: previous.objects.length,
+        source: 'CelesTrak GP',
+        fallback: true,
+        retained: true,
+        warning: 'CelesTrak 暂时不可用，沿用上一份快照',
+        primary_error: error.message,
+        fetched_at: previous.generated_at,
+        attempted_at: generatedAt,
+        latest_epoch: previous.latest_epoch,
+      };
+    } catch (fallbackError) {
+      statuses.celestrak_stations = { ok: false, error: `${error.message}; 备用快照不可用：${fallbackError.message}`, fetched_at: generatedAt };
+    }
   }
 }
 
@@ -545,7 +566,7 @@ async function main() {
   console.log(`数据快照已更新：${generatedAt}`);
   for (const [name, status] of Object.entries(statuses)) {
     const level = status.ok ? 'OK' : optionalSources.has(name) ? 'WARN' : 'FAIL';
-    const detail = status.fallback ? `${status.count} 条（${status.source ? `${status.source} 备用` : '备用线路'}；主线路：${status.primary_error}）` : status.count ?? status.error ?? status.warning ?? '';
+    const detail = status.retained ? `${status.count} 条（沿用 ${status.fetched_at} 快照；主线路：${status.primary_error}）` : status.fallback ? `${status.count} 条（${status.source ? `${status.source} 备用` : '备用线路'}；主线路：${status.primary_error}）` : status.count ?? status.error ?? status.warning ?? '';
     console.log(`${level} ${name}: ${detail}`);
   }
   if (failures.length) process.exitCode = 2;
