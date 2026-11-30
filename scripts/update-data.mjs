@@ -296,8 +296,8 @@ async function buildWeather() {
   try {
     const payload = await fetchJSON('https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json', { headers: { Accept: 'application/json', Origin: 'https://jiuchu.github.io' } });
     if (!Array.isArray(payload) || payload.length < 2) throw new Error('SWPC 未返回太阳风记录');
-    const samples = payload.slice().reverse().slice(-180).map((sample) => ({
-      sample_time: new Date(sample.time_tag).toISOString(),
+    const samples = payload.slice(0, 180).reverse().map((sample) => ({
+      sample_time: new Date(`${sample.time_tag}Z`).toISOString(),
       speed_km_s: Number(sample.proton_speed),
       density_cm3: Number(sample.proton_density),
       temperature_k: Number(sample.proton_temperature),
@@ -328,7 +328,53 @@ function numberOrNull(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+function noaaValue(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+async function fetchNOAADailyIndices() {
+  const [solarText, geomagneticText] = await Promise.all([
+    fetchText('https://services.swpc.noaa.gov/text/daily-solar-indices.txt'),
+    fetchText('https://services.swpc.noaa.gov/text/daily-geomagnetic-indices.txt'),
+  ]);
+  const solar = new Map();
+  for (const line of solarText.split(/\r?\n/)) {
+    const cells = line.trim().split(/\s+/);
+    if (cells.length < 16 || !/^\d{4}$/.test(cells[0]) || !/^\d{2}$/.test(cells[1]) || !/^\d{2}$/.test(cells[2])) continue;
+    const sampleDate = `${cells[0]}-${cells[1]}-${cells[2]}`;
+    solar.set(sampleDate, {
+      sample_date: sampleDate,
+      f107: noaaValue(cells[3]),
+      ssn: noaaValue(cells[4]),
+      xray_background: noaaValue(cells[8]) == null ? cells[8] || null : cells[8],
+      c_flares: noaaValue(cells[9]),
+      m_flares: noaaValue(cells[10]),
+      x_flares: noaaValue(cells[11]),
+      optical_flares_1: noaaValue(cells[13]),
+      optical_flares_2: noaaValue(cells[14]),
+      optical_flares_3: noaaValue(cells[15]),
+      proton_flux: null,
+      electron_flux: null,
+    });
+  }
+  const geomagnetic = new Map();
+  for (const line of geomagneticText.split(/\r?\n/)) {
+    const match = line.match(/^(\d{4})\s+(\d{2})\s+(\d{2})\s+(.+)$/);
+    if (!match) continue;
+    const values = (match[4].match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+    if (values.length < 27) continue;
+    geomagnetic.set(`${match[1]}-${match[2]}-${match[3]}`, noaaValue(values[18]));
+  }
+  return [...solar.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([date, record]) => ({
+    ...record,
+    sample_date: date,
+    ap: geomagnetic.get(date) ?? null,
+  })).filter((record) => Object.entries(record).some(([key, value]) => key !== 'sample_date' && value != null));
+}
+
 async function buildDailyIndices() {
+  let primaryError;
   try {
     const beijingNow = new Date(Date.now() + 8 * 3600000);
     const end = beijingNow.toISOString().slice(0, 10).replaceAll('-', '');
@@ -364,9 +410,27 @@ async function buildDailyIndices() {
       date_range: { start: records[0].sample_date, end: records.at(-1).sample_date },
       records,
     });
-    statuses.sepc_daily = { ok: true, count: records.length, fetched_at: generatedAt };
+    statuses.sepc_daily = { ok: true, count: records.length, source: 'SEPC', fetched_at: generatedAt };
   } catch (error) {
-    statuses.sepc_daily = { ok: false, error: error.message, fetched_at: generatedAt };
+    primaryError = error.message;
+    try {
+      const records = await fetchNOAADailyIndices();
+      if (!records.length) throw new Error('NOAA 未返回可解析的每日环境数据');
+      await writeJSON('space-environment.json', {
+        generated_at: generatedAt,
+        source: 'NOAA Space Weather Prediction Center',
+        source_url: 'https://www.swpc.noaa.gov/',
+        data_url: 'https://services.swpc.noaa.gov/text/daily-solar-indices.txt',
+        geomagnetic_data_url: 'https://services.swpc.noaa.gov/text/daily-geomagnetic-indices.txt',
+        fallback_from: 'SEPC',
+        count: records.length,
+        date_range: { start: records[0].sample_date, end: records.at(-1).sample_date },
+        records,
+      });
+      statuses.sepc_daily = { ok: true, count: records.length, source: 'NOAA SWPC', fallback: true, primary_error: primaryError, fetched_at: generatedAt };
+    } catch (fallbackError) {
+      statuses.sepc_daily = { ok: false, error: `${primaryError}; NOAA 备用失败：${fallbackError.message}`, fetched_at: generatedAt };
+    }
   }
 }
 
@@ -416,7 +480,8 @@ async function main() {
   console.log(`数据快照已更新：${generatedAt}`);
   for (const [name, status] of Object.entries(statuses)) {
     const level = status.ok ? 'OK' : optionalSources.has(name) ? 'WARN' : 'FAIL';
-    console.log(`${level} ${name}: ${status.count ?? status.error ?? status.warning ?? ''}`);
+    const detail = status.fallback ? `${status.count} 条（NOAA 备用；SEPC：${status.primary_error}）` : status.count ?? status.error ?? status.warning ?? '';
+    console.log(`${level} ${name}: ${detail}`);
   }
   if (failures.length) process.exitCode = 2;
 }

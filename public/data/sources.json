@@ -61,7 +61,7 @@
       "short_name": "国家空间科学中心 SEPC",
       "url": "http://www.sepc.ac.cn/dailyReport_chn.php",
       "kind": "每日环境数据",
-      "note": "提供 F10.7、太阳黑子数、耀斑计数和 Ap 指数；日值不是实时观测。",
+      "note": "提供 F10.7、太阳黑子数、耀斑计数和 Ap 指数；日值不是实时观测。SEPC 不可用时自动使用 NOAA SWPC 备用数据。",
       "access": "定时快照"
     },
     {

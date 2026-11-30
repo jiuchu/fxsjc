@@ -91,8 +91,9 @@ function renderDailyIndices(data) {
   const records = data.records?.slice(-7) ?? [];
   if (!records.length) return '<div class="panel-card view-empty">每日环境数据暂不可用。</div>';
   const value = (input) => Number.isFinite(input) ? String(input) : '—';
+  const source = data.source || '国家空间科学中心空间环境预报中心';
   const rows = records.slice().reverse().map((record) => `<tr><td>${escapeHTML(record.sample_date)}</td><td>${value(record.f107)}</td><td>${value(record.ssn)}</td><td>${value(record.m_flares)}</td><td>${value(record.x_flares)}</td><td>${value(record.ap)}</td></tr>`).join('');
-  return `<div class="panel-card indices-panel"><div class="panel-card-heading"><span>每日环境数据</span><small>国家空间科学中心空间环境预报中心</small></div><div class="indices-scroll"><table class="indices-table"><thead><tr><th>日期</th><th>F10.7</th><th>太阳黑子数</th><th>M 级耀斑</th><th>X 级耀斑</th><th>Ap 指数</th></tr></thead><tbody>${rows}</tbody></table></div><div class="indices-note">日值按来源日期排列；空单元格表示来源尚未发布，不是 0。</div></div>`;
+  return `<div class="panel-card indices-panel"><div class="panel-card-heading"><span>每日环境数据</span><small>${escapeHTML(source)}</small></div><div class="indices-scroll"><table class="indices-table"><thead><tr><th>日期</th><th>F10.7</th><th>太阳黑子数</th><th>M 级耀斑</th><th>X 级耀斑</th><th>Ap 指数</th></tr></thead><tbody>${rows}</tbody></table></div><div class="indices-note">日值按来源日期排列；空单元格表示来源尚未发布，不是 0。</div></div>`;
 }
 
 export function renderWeather(data, dailyIndices = { records: [] }) {
