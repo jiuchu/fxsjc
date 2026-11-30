@@ -17,8 +17,8 @@ const missions = [
   { id: 'juice', name: '木星冰卫星探测器', code: 'JUICE', agency: 'ESA', dataset: 'JUICE_HELIO1HR_POSITION', ssc: 'juice', color: '#9eb7ff', description: '前往木星系统，计划详细研究木卫二、木卫三与木卫四。' },
   { id: 'bepicolombo', name: '贝皮科伦坡号', code: 'BEPICOLOMBO', agency: 'ESA / JAXA', dataset: 'BEPICOLOMBO_HELIO1HR_POSITION', ssc: 'bepicolombo', color: '#e8b58c', description: '由 ESA 与 JAXA 合作的水星任务，由多个模块组成。' },
   { id: 'psyche', name: '灵神星轨道器', code: 'PSYCHE', agency: 'NASA / JPL', dataset: 'PSYCHE_HELIO1HR_POSITION', ssc: 'psyche', color: '#89d8c5', description: '前往金属小行星灵神星，研究其成分与形成历史。' },
-  { id: 'maven', name: 'MAVEN', code: 'MAVEN', agency: 'NASA', dataset: 'MAVEN_HELIO1HR_POSITION', ssc: 'maven', color: '#dd8f9d', description: '研究火星大气逃逸；本页只使用其日心位置数据集。' },
-  { id: 'soho', name: '太阳和日球层天文台', code: 'SOHO', agency: 'ESA / NASA', dataset: 'SOHO_HELIO1HR_POSITION', ssc: 'soho', color: '#8fe1d3', description: '在日地 L1 附近持续观测太阳，位置来自小时级星历。' },
+  { id: 'maven', name: 'MAVEN', code: 'MAVEN', agency: 'NASA', source: 'NASA JPL Horizons', dataset: '-202', horizons: '-202', status: 'ended', ended_at: '2026-06-03', last_contact_at: '2025-12-06', ephemeris_end: '2026-03-01T00:58:50.815Z', horizonsWindow: ['2026-02-28', '2026-03-01 00:50'], color: '#dd8f9d', description: '研究火星大气逃逸。NASA 于 2026-06-03 宣布任务结束；本页保留 Horizons 最后公开预测轨道，不代表当前位置。' },
+  { id: 'soho', name: '太阳和日球层天文台', code: 'SOHO', agency: 'ESA / NASA', source: 'NASA JPL Horizons', dataset: '-21', horizons: '-21', color: '#8fe1d3', description: '在日地 L1 附近持续观测太阳，位置来自 NASA JPL Horizons 当前小时级星历。' },
 ];
 
 const earthMissions = [
@@ -129,6 +129,63 @@ async function fetchHapiTrajectory(dataset) {
   return { trajectory, warning: trajectory.length ? null : '接口未返回可解析的位置记录' };
 }
 
+async function fetchHorizonsTrajectory(mission) {
+  const [windowStart, windowEnd] = mission.horizonsWindow ?? [
+    new Date(Date.now() - 24 * 3600000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    new Date(Date.now() + 24 * 3600000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  ];
+  const params = new URLSearchParams({
+    format: 'json', COMMAND: `'${mission.horizons}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
+    CENTER: '@sun', START_TIME: windowStart, STOP_TIME: windowEnd, STEP_SIZE: '1 h',
+    REF_PLANE: 'ECLIPTIC', REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', CSV_FORMAT: 'YES',
+    VEC_TABLE: '2', VEC_CORR: 'NONE', TIME_TYPE: 'UT',
+  });
+  const officialURL = `https://ssd.jpl.nasa.gov/api/horizons.api?${params}`;
+  let payload;
+  let fallback = false;
+  let primaryError;
+  try {
+    payload = await fetchJSON(officialURL, { headers: { Accept: 'application/json' } }, 1);
+  } catch (error) {
+    primaryError = error.message;
+    fallback = true;
+    const proxyURL = `https://proxy.jiuchu.top/proxy?url=${encodeURIComponent(officialURL)}`;
+    payload = await fetchJSON(proxyURL, { headers: { Accept: 'application/json' } }, 1);
+  }
+  if (payload.signature?.source !== 'NASA/JPL Horizons API') throw new Error('Horizons 返回来源校验失败');
+  if (payload.error) throw new Error(payload.error);
+  const block = payload.result?.match(/\$\$SOE([\s\S]*?)\$\$EOE/)?.[1];
+  if (!block) throw new Error('Horizons 未返回星历数据段');
+  const months = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+  const obliquity = 84381.448 / 3600 * Math.PI / 180;
+  const trajectory = block.trim().split(/\r?\n/).flatMap((line) => {
+    const cells = line.split(',').map((cell) => cell.trim());
+    const date = cells[1]?.match(/(\d{4})-([A-Za-z]{3})-(\d{2}) (\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)/);
+    const values = cells.slice(2, 8).map(Number);
+    if (!date || !values.every(Number.isFinite)) return [];
+    const seconds = Number(date[6]);
+    const sampleTime = new Date(Date.UTC(Number(date[1]), months[date[2]], Number(date[3]), Number(date[4]), Number(date[5]), Math.floor(seconds), Math.round(seconds % 1 * 1000)));
+    if (!Number.isFinite(sampleTime.getTime())) return [];
+    const [x, y, z, vx, vy, vz] = values;
+    const positionAu = [x, y * Math.cos(obliquity) - z * Math.sin(obliquity), y * Math.sin(obliquity) + z * Math.cos(obliquity)];
+    const velocityAuDay = [vx, vy * Math.cos(obliquity) - vz * Math.sin(obliquity), vy * Math.sin(obliquity) + vz * Math.cos(obliquity)];
+    const radius = Math.hypot(...positionAu);
+    return [{
+      sample_time: sampleTime.toISOString(),
+      time_scale: 'UTC',
+      position_au: positionAu,
+      velocity_au_d: velocityAuDay,
+      radius_au: radius,
+      latitude_hgi: Math.asin(positionAu[2] / radius) * 180 / Math.PI,
+      longitude_hgi: Math.atan2(positionAu[1], positionAu[0]) * 180 / Math.PI,
+      coordinate_frame: 'HGI',
+      units: 'AU, AU/day, degree',
+      provenance: mission.status === 'ended' ? 'last prediction' : 'predictive',
+    }];
+  }).sort((a, b) => Date.parse(a.sample_time) - Date.parse(b.sample_time));
+  return { trajectory, fallback, primaryError, warning: trajectory.length ? null : 'Horizons 未返回可解析的位置记录' };
+}
+
 function nearestPast(points) {
   const eligible = points.filter((point) => Date.parse(point.sample_time) <= Date.now());
   return eligible.at(-1) ?? points[0] ?? null;
@@ -190,14 +247,22 @@ async function buildMissions() {
   }
 
   const results = await mapLimit(missions, 3, async (mission) => {
+    const { horizons, horizonsWindow, ...metadata } = mission;
+    const source = horizons ? 'NASA JPL Horizons' : 'HAPI';
+    const statusKey = `${horizons ? 'horizons' : 'hapi'}_${mission.id}`;
     try {
-      const data = await fetchHapiTrajectory(mission.dataset);
+      const data = horizons ? await fetchHorizonsTrajectory(mission) : await fetchHapiTrajectory(mission.dataset);
       const position = nearestPast(data.trajectory);
-      statuses[`hapi_${mission.id}`] = { ok: Boolean(position), count: data.trajectory.length, warning: data.warning, fetched_at: generatedAt };
-      return { ...mission, category: 'deep', source: 'HAPI', dataset: mission.dataset, fetched_at: generatedAt, position, trajectory: data.trajectory, warning: data.warning };
+      statuses[statusKey] = {
+        ok: Boolean(position), count: data.trajectory.length, warning: data.warning,
+        ...(mission.status ? { status: mission.status } : {}),
+        ...(data.fallback ? { fallback: true, primary_error: data.primaryError } : {}),
+        fetched_at: generatedAt,
+      };
+      return { ...metadata, category: 'deep', source, fetched_at: generatedAt, position, trajectory: data.trajectory, warning: data.warning };
     } catch (error) {
-      statuses[`hapi_${mission.id}`] = { ok: false, error: error.message, fetched_at: generatedAt };
-      return { ...mission, category: 'deep', source: 'HAPI', dataset: mission.dataset, fetched_at: generatedAt, position: null, trajectory: [], warning: error.message };
+      statuses[statusKey] = { ok: false, error: error.message, fetched_at: generatedAt };
+      return { ...metadata, category: 'deep', source, fetched_at: generatedAt, position: null, trajectory: [], warning: error.message };
     }
   });
 
@@ -475,12 +540,12 @@ async function main() {
     statuses,
   };
   await writeJSON('manifest.json', manifest);
-  const optionalSources = new Set(['hapi_maven', 'hapi_soho', 'sepc_daily']);
+  const optionalSources = new Set(['sepc_daily']);
   const failures = Object.entries(statuses).filter(([name, status]) => !status.ok && !optionalSources.has(name));
   console.log(`数据快照已更新：${generatedAt}`);
   for (const [name, status] of Object.entries(statuses)) {
     const level = status.ok ? 'OK' : optionalSources.has(name) ? 'WARN' : 'FAIL';
-    const detail = status.fallback ? `${status.count} 条（NOAA 备用；SEPC：${status.primary_error}）` : status.count ?? status.error ?? status.warning ?? '';
+    const detail = status.fallback ? `${status.count} 条（${status.source ? `${status.source} 备用` : '备用线路'}；主线路：${status.primary_error}）` : status.count ?? status.error ?? status.warning ?? '';
     console.log(`${level} ${name}: ${detail}`);
   }
   if (failures.length) process.exitCode = 2;

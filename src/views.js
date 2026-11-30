@@ -1,4 +1,4 @@
-import { escapeHTML, formatAu, formatBeijing, formatDistanceKm, formatLightTime, formatUTC, provenanceLabel } from './data.js';
+import { escapeHTML, formatAu, formatBeijing, formatDistanceKm, formatLightTime, formatUTC, provenanceLabel, sourceURL } from './data.js';
 
 function latestSample(data) {
   return data.samples?.at(-1) ?? null;
@@ -155,10 +155,11 @@ export function updateCountdowns(root) {
 export function renderMissionDetail(mission, point, options = {}) {
   if (!mission) return '<div class="detail-empty"><div class="detail-empty-orbit"></div><h2>选择一个目标</h2><p>从目录选择航天器，或直接点击轨道上的标记查看星历、时间和数据口径。</p></div>';
   const isEarthGP = mission.category === 'earth-gp';
+  const isEnded = mission.status === 'ended';
   const object = mission.object;
   const radiusAu = point?.radius_au;
   const radiusKm = point?.radius_km ?? (point?.position_km ? Math.hypot(...point.position_km) : Number.isFinite(radiusAu) ? radiusAu * 149597870.7 : null);
-  const badge = point ? provenanceLabel(point.provenance) : isEarthGP ? 'TLE 轨道推算' : '暂无位置';
+  const badge = isEnded ? '任务已结束' : point ? provenanceLabel(point.provenance) : isEarthGP ? 'TLE 轨道推算' : '暂无位置';
   const source = isEarthGP ? 'CelesTrak' : mission.source;
   const dataset = isEarthGP ? `NORAD ${object.NORAD_CAT_ID}` : mission.dataset;
   const positionTime = formatBeijing(point?.sample_time).split(' ');
@@ -182,9 +183,10 @@ export function renderMissionDetail(mission, point, options = {}) {
     rows.push(['地面站', `DSS-${options.dsn.dish.id} · ${options.dsn.dish.location}`]);
   }
   const warning = mission.warning ? `<div class="detail-section"><h3>数据状态</h3><p style="margin:0;color:#ffc46b;font-size:10px;line-height:1.8">${escapeHTML(mission.warning)}</p></div>` : '';
+  const endedNotice = isEnded ? '<div class="detail-section"><h3>任务状态</h3><p style="margin:0;color:#dd8f9d;font-size:10px;line-height:1.8">最后公开预测轨道截至 2026-03-01；最后通信为 2025-12-06。当前位置不再更新。</p></div>' : '';
   return `<div class="detail-hero"><div class="detail-code">${escapeHTML(mission.code)}</div><h2>${escapeHTML(mission.name)}</h2><p>${escapeHTML(mission.agency)}<br>${escapeHTML(mission.description ?? '')}</p><span class="detail-badge ${point?.provenance === 'definitive' ? 'definitive' : ''}"><i></i>${escapeHTML(badge)}</span></div>
-    <div class="metric-grid"><div class="metric"><span>${radiusAu != null ? '日心距离' : '轨道半径'}</span><strong>${radiusAu != null ? formatAu(radiusAu) : Number.isFinite(radiusKm) ? formatDistanceKm(radiusKm) : '—'}</strong><small>${radiusAu != null ? 'HGI' : point?.coordinate_frame ?? '—'}</small></div><div class="metric"><span>${options.dsn ? '往返光行时' : '位置时刻'}</span><strong>${options.dsn ? formatLightTime(options.dsn.round_trip_seconds) : positionTime[0]}</strong><small>${options.dsn ? '通信链路' : positionZone}</small></div></div>
-    ${warning}<div class="detail-section"><h3>位置与来源</h3><dl class="data-rows">${rows.map(([label, value]) => `<div class="data-row"><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl><a class="source-link" href="${source === 'HAPI' ? 'https://cdaweb.gsfc.nasa.gov/hapi/' : source === 'CelesTrak' ? 'https://celestrak.org/' : 'https://sscweb.gsfc.nasa.gov/'}" target="_blank" rel="noopener noreferrer">查看官方来源<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"></path><path d="M18 13v7H4V6h7"></path></svg></a></div>`;
+    <div class="metric-grid"><div class="metric"><span>${radiusAu != null ? '日心距离' : '轨道半径'}</span><strong>${radiusAu != null ? formatAu(radiusAu) : Number.isFinite(radiusKm) ? formatDistanceKm(radiusKm) : '—'}</strong><small>${radiusAu != null ? 'HGI' : point?.coordinate_frame ?? '—'}</small></div><div class="metric"><span>${isEnded ? '最后轨道时刻' : options.dsn ? '往返光行时' : '位置时刻'}</span><strong>${isEnded || !options.dsn ? positionTime[0] : formatLightTime(options.dsn.round_trip_seconds)}</strong><small>${isEnded ? '历史预测轨道' : options.dsn ? '通信链路' : positionZone}</small></div></div>
+    ${endedNotice}${warning}<div class="detail-section"><h3>位置与来源</h3><dl class="data-rows">${rows.map(([label, value]) => `<div class="data-row"><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl><a class="source-link" href="${sourceURL(source)}" target="_blank" rel="noopener noreferrer">查看官方来源<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"></path><path d="M18 13v7H4V6h7"></path></svg></a></div>`;
 }
 
 export function renderViewOverview(view, state) {

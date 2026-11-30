@@ -61,6 +61,7 @@ export function provenanceLabel(value) {
   return ({
     definitive: '确定星历',
     predictive: '预测星历',
+    'last prediction': '最后预测轨道',
     TLE: 'TLE 轨道推算',
     'science archive': '科学档案星历',
     'communication link': '通信链路状态',
@@ -72,6 +73,7 @@ export function sourceURL(id) {
   return ({
     SSC: 'https://sscweb.gsfc.nasa.gov/',
     HAPI: 'https://cdaweb.gsfc.nasa.gov/hapi/',
+    'NASA JPL Horizons': 'https://ssd.jpl.nasa.gov/horizons/',
     CelesTrak: 'https://celestrak.org/',
     DSN: 'https://eyes.nasa.gov/dsn/',
     SWPC: 'https://www.swpc.noaa.gov/',

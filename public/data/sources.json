@@ -20,6 +20,15 @@
       "access": "定时快照与按需查询"
     },
     {
+      "id": "horizons",
+      "name": "NASA JPL Horizons",
+      "short_name": "NASA JPL Horizons",
+      "url": "https://ssd.jpl.nasa.gov/horizons/",
+      "kind": "航天器星历",
+      "note": "提供 SOHO 当前预测星历；MAVEN 任务已结束，仅保留最后公开预测轨道。",
+      "access": "定时快照"
+    },
+    {
       "id": "celestrak",
       "name": "CelesTrak",
       "short_name": "CelesTrak GP",

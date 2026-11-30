@@ -298,7 +298,7 @@ export class SpaceScene {
       path.userData.missionId = mission.id;
       this.dynamic.add(path);
 
-      const label = this.addLabel(this.dynamic, mission.code, new THREE.Vector3(), '', mission.color);
+      const label = this.addLabel(this.dynamic, mission.status === 'ended' ? `${mission.code} · 已结束` : mission.code, new THREE.Vector3(), '', mission.color);
       label.missionId = mission.id;
       this.makeLabelInteractive(label);
       this.missionObjects.set(mission.id, { mission, group, core, halo, ring, path, label, position: new THREE.Vector3() });

@@ -13,7 +13,7 @@ const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
 const viewMeta = {
-  solar: { eyebrow: 'HELIOCENTRIC / HGI', title: '太阳系', description: '深空任务日心位置 · 距离采用对数压缩', source: 'NASA HAPI · NASA SSC · CelesTrak' },
+  solar: { eyebrow: 'HELIOCENTRIC / HGI', title: '太阳系', description: '深空任务日心位置 · 距离采用对数压缩', source: 'NASA HAPI · NASA JPL Horizons · NASA SSC · CelesTrak' },
   earth: { eyebrow: 'GEOCENTRIC / TEME + GSE', title: '地球轨道', description: '空间站 TLE 推算与 SSC 近地星历 · 轨道半径按真实比例', source: 'CelesTrak GP · NASA SSC' },
   dsn: { eyebrow: 'DEEP SPACE NETWORK / LINK STATUS', title: '深空网络', description: '天线、目标、距离与往返光行时', source: 'NASA DSN Now' },
   weather: { eyebrow: 'SOLAR WIND / DAILY INDICES', title: '空间天气', description: '太阳风分钟级记录与每日环境指数', source: 'NOAA SWPC · 国家空间科学中心 SEPC' },
@@ -122,12 +122,13 @@ function renderMissionList() {
   }
   $('#mission-list').innerHTML = groups.map(([title, items]) => `<div class="mission-group-title">${title} · ${items.length}</div>${items.map((target) => {
     const point = targetPoint(target);
-    return `<button class="mission-item ${target.id === state.selectedId ? 'active' : ''}" data-target="${escapeHTML(target.id)}" style="--mission-color:${target.color}"><span class="mission-symbol">${missionSymbol()}</span><span class="mission-copy"><strong>${escapeHTML(target.name)}</strong><small>${escapeHTML(target.code)}</small></span><span class="mission-distance">${escapeHTML(targetDistance(target, point))}</span></button>`;
+    return `<button class="mission-item ${target.id === state.selectedId ? 'active' : ''}" data-target="${escapeHTML(target.id)}" style="--mission-color:${target.color}"><span class="mission-symbol">${missionSymbol()}</span><span class="mission-copy"><strong>${escapeHTML(target.name)}</strong><small>${escapeHTML(target.code)}${target.status === 'ended' ? ' · 已结束' : ''}</small></span><span class="mission-distance">${escapeHTML(targetDistance(target, point))}</span></button>`;
   }).join('')}`).join('');
   $$('#mission-list [data-target]').forEach((button) => button.addEventListener('click', () => selectTarget(button.dataset.target)));
 }
 
 function dsnForMission(mission) {
+  if (mission?.status === 'ended') return null;
   const code = dsnCodes[mission?.id];
   if (!code) return null;
   for (const dish of state.dsn.dishes) {
@@ -259,12 +260,14 @@ function syncTimelineRange(force = false) {
   slider.max = String(Math.max(bounds.min + 0.25, bounds.max));
   $('#timeline-min-label').textContent = formatBeijing(bounds.start);
   $('#timeline-max-label').textContent = formatBeijing(bounds.end);
-  $('#timeline-center-label').textContent = bounds.min <= 0 && bounds.max >= 0 ? '当前' : '数据范围';
+  $('#timeline-center-label').textContent = state.selectedMission?.status === 'ended' ? '最后轨道' : bounds.min <= 0 && bounds.max >= 0 ? '当前' : '数据范围';
   const stale = bounds.range && !timeInRange(bounds.range, new Date());
   const duration = (bounds.end - bounds.start) / 3600000;
-  $('#timeline-range').textContent = bounds.range
-    ? stale ? `星历已过期 · ${duration.toFixed(1)} 小时` : `星历覆盖 ${duration.toFixed(1)} 小时`
-    : state.selectedMission?.category === 'earth-gp' ? 'TLE 推算 · ±24 小时' : '±24 小时';
+  $('#timeline-range').textContent = state.selectedMission?.status === 'ended'
+    ? '任务已结束 · 最后公开预测轨道'
+    : bounds.range
+      ? stale ? `星历已过期 · ${duration.toFixed(1)} 小时` : `星历覆盖 ${duration.toFixed(1)} 小时`
+      : state.selectedMission?.category === 'earth-gp' ? 'TLE 推算 · ±24 小时' : '±24 小时';
   const next = Math.max(bounds.min, Math.min(bounds.max, state.timeOffset));
   if (force || next !== state.timeOffset) updateTimeline(next);
   else slider.value = String(next);
@@ -277,7 +280,7 @@ function updateTimeline(value) {
   const time = selectedTime();
   const range = trajectoryRange(state.selectedMission);
   const stale = range && !timeInRange(range, new Date());
-  const label = stale ? '数据已过期' : time.getTime() > Date.now() ? '预测' : state.timeOffset === 0 ? '当前' : '历史';
+  const label = state.selectedMission?.status === 'ended' ? '最后预测轨道' : stale ? '数据已过期' : time.getTime() > Date.now() ? '预测' : state.timeOffset === 0 ? '当前' : '历史';
   $('#timeline-time').textContent = `${formatBeijing(time, true)} · ${label}`;
   scene?.updateTime(time);
   if (state.selectedMission) {
@@ -295,7 +298,7 @@ function resetTime() {
 
 function renderSources() {
   const statusFor = {
-    ssc: ['ssc_catalog', 'ssc_iss'], hapi: ['hapi_voyager1', 'hapi_newhorizons'], celestrak: ['celestrak_stations'],
+    ssc: ['ssc_catalog', 'ssc_iss'], hapi: ['hapi_voyager1', 'hapi_newhorizons'], horizons: ['horizons_soho', 'horizons_maven'], celestrak: ['celestrak_stations'],
     dsn: ['dsn'], swpc: ['swpc'], ll2: ['launch_library'], sepc: ['sepc_daily'],
   };
   $('#source-list').innerHTML = state.sources.map((source) => {
@@ -313,11 +316,11 @@ function renderHealth() {
   const statusLabels = {
     ssc_catalog: 'SSC 目录', ssc_iss: 'SSC 空间站', hapi_voyager1: '旅行者 1 号', hapi_voyager2: '旅行者 2 号',
     hapi_newhorizons: '新视野号', hapi_psp: '帕克', hapi_juno: '朱诺号', hapi_solarorbiter: '太阳轨道飞行器',
-    hapi_juice: 'JUICE', hapi_bepicolombo: 'BepiColombo', hapi_psyche: '灵神星', hapi_maven: 'MAVEN',
-    hapi_soho: 'SOHO', celestrak_stations: 'CelesTrak', ssc_earth: 'SSC 近地', dsn: 'DSN', swpc: '太阳风',
+    hapi_juice: 'JUICE', hapi_bepicolombo: 'BepiColombo', hapi_psyche: '灵神星', horizons_maven: 'MAVEN',
+    horizons_soho: 'SOHO', celestrak_stations: 'CelesTrak', ssc_earth: 'SSC 近地', dsn: 'DSN', swpc: '太阳风',
     launch_library: '发射计划', sepc_daily: '每日环境',
   };
-  const optional = new Set(['hapi_maven', 'hapi_soho', 'sepc_daily']);
+  const optional = new Set(['sepc_daily']);
   const entries = Object.entries(state.manifest.statuses ?? {}).filter(([, status]) => status);
   const failed = entries.filter(([, status]) => !status.ok);
   const criticalFailed = failed.filter(([key]) => !optional.has(key));

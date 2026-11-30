@@ -41,14 +41,23 @@ assert(launches.launches.length >= 5, '未来发射记录不足');
 assert(launches.launches.every((launch) => Date.parse(launch.net) >= Date.parse(launches.generated_at)), '发射列表混入过去任务');
 
 for (const mission of missionData.missions) {
+  if (mission.status === 'ended') {
+    assert(Number.isFinite(Date.parse(mission.ended_at)), `${mission.id} 缺少任务结束日期`);
+    assert(mission.trajectory.length > 0, `${mission.id} 缺少最后公开轨道`);
+  } else if (mission.trajectory.length) {
+    const first = Date.parse(mission.trajectory[0].sample_time);
+    const last = Date.parse(mission.trajectory.at(-1).sample_time);
+    assert(first <= generatedAt && generatedAt <= last, `${mission.id} 的星历没有覆盖快照时刻`);
+  }
   if (!mission.trajectory.length) continue;
-  const first = Date.parse(mission.trajectory[0].sample_time);
-  const last = Date.parse(mission.trajectory.at(-1).sample_time);
-  assert(first <= generatedAt && generatedAt <= last, `${mission.id} 的星历没有覆盖快照时刻`);
   for (const point of mission.trajectory) {
     assert(Number.isFinite(Date.parse(point.sample_time)), `${mission.id} 含无效采样时间`);
     assert(Array.isArray(point.position_au) && point.position_au.length === 3 && point.position_au.every(Number.isFinite), `${mission.id} 含无效坐标`);
     assert(point.coordinate_frame && point.units && point.provenance, `${mission.id} 缺少数据口径`);
+    if (mission.source === 'NASA JPL Horizons') {
+      assert(point.coordinate_frame === 'HGI' && point.time_scale === 'UTC', `${mission.id} 的 Horizons 坐标或时间口径不正确`);
+      assert(point.provenance === (mission.status === 'ended' ? 'last prediction' : 'predictive'), `${mission.id} 的 Horizons 预测标记不正确`);
+    }
   }
 }
 
