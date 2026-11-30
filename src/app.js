@@ -328,6 +328,7 @@ function renderHealth() {
   const ageHours = Number.isFinite(generated) ? (Date.now() - generated) / 3600000 : null;
   const stale = ageHours != null && ageHours > 6;
   const failedNames = failed.map(([key]) => statusLabels[key] ?? key).join('、');
+  const updateText = ageHours != null ? `最后一次更新 · ${formatBeijing(state.missionData.generated_at)} 北京` : '最后一次更新 · 未知';
   let text = '快照就绪';
   let tone = 'ok';
   if (criticalFailed.length) {
@@ -337,10 +338,10 @@ function renderHealth() {
     text = `核心源正常 · ${failed.length} 个可选源异常`;
     tone = 'warn';
   } else if (stale) {
-    text = `快照已过期 · ${ageHours.toFixed(1)} 小时前`;
+    text = updateText;
     tone = 'warn';
   } else if (ageHours != null) {
-    text = `快照就绪 · ${ageHours.toFixed(1)} 小时前`;
+    text = updateText;
   }
   const status = $('#sync-status');
   status.classList.remove('ok', 'warn', 'error');
@@ -351,7 +352,7 @@ function renderHealth() {
   banner.hidden = !showBanner;
   banner.classList.toggle('error', tone === 'error');
   if (showBanner) {
-    const details = [failed.length ? `异常：${failedNames}` : '', stale ? `快照时间：${formatBeijing(state.missionData.generated_at)} 北京` : ''].filter(Boolean).join(' · ');
+    const details = [failed.length ? `异常：${failedNames}` : '', stale ? updateText : ''].filter(Boolean).join(' · ');
     $('#health-banner-text').textContent = details || text;
   }
 }
