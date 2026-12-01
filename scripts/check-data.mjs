@@ -52,7 +52,13 @@ for (const mission of missionData.missions) {
   } else if (mission.trajectory.length) {
     const first = Date.parse(mission.trajectory[0].sample_time);
     const last = Date.parse(mission.trajectory.at(-1).sample_time);
-    assert(first <= generatedAt && generatedAt <= last, `${mission.id} 的星历没有覆盖快照时刻`);
+    if (mission.retained) {
+      const fetchedAt = Date.parse(mission.fetched_at);
+      assert(first <= fetchedAt && fetchedAt <= last, `${mission.id} 的沿用星历没有覆盖它自己的时刻`);
+      assert(generatedAt - fetchedAt <= 48 * 3600000, `${mission.id} 的沿用快照超过 48 小时`);
+    } else {
+      assert(first <= generatedAt && generatedAt <= last, `${mission.id} 的星历没有覆盖快照时刻`);
+    }
   }
   if (!mission.trajectory.length) continue;
   for (const point of mission.trajectory) {

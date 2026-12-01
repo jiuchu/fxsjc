@@ -237,13 +237,60 @@ async function mapLimit(items, limit, worker) {
   return output;
 }
 
+/* CDAWeb 抽风时沿用上一份 missions.json 的轨迹，和 celestrak_stations 那套 retained
+   同一口径：48 小时内的旧快照算可用，超了就照实失败，不让页面显示没有出处的位置。 */
+const RETAIN_LIMIT_MS = 48 * 3600000;
+let previousMissionsFile;
+
+async function previousMissionsSnapshot() {
+  if (previousMissionsFile === undefined) {
+    try {
+      previousMissionsFile = JSON.parse(await readFile(resolve(dataDir, 'missions.json'), 'utf8'));
+    } catch (error) {
+      previousMissionsFile = null;
+    }
+  }
+  return previousMissionsFile;
+}
+
+async function retainWindow() {
+  const previous = await previousMissionsSnapshot();
+  const age = Date.parse(generatedAt) - Date.parse(previous?.generated_at);
+  if (!Number.isFinite(age) || age > RETAIN_LIMIT_MS) throw new Error('上一份快照超过 48 小时或不可读');
+  return previous;
+}
+
+async function retainMission(id) {
+  const previous = await retainWindow();
+  const item = (previous.missions || []).find((mission) => mission.id === id);
+  if (!item || !Array.isArray(item.trajectory) || item.trajectory.length < 2) throw new Error('上一份里没有这条轨迹');
+  return { trajectory: item.trajectory, position: item.position ?? null, fetched_at: previous.generated_at };
+}
+
+async function retainEarthPosition() {
+  const previous = await retainWindow();
+  const point = previous.earth_position;
+  if (!point || !Array.isArray(point.position_au) || !point.position_au.every(Number.isFinite)) throw new Error('上一份里没有地球位置');
+  return { position: point, fetched_at: previous.generated_at };
+}
+
 async function buildMissions() {
   let earth = null;
+  let earthRetained = null;
   try {
     earth = await fetchHapiTrajectory('EARTH_HELIO1HR_POSITION');
     statuses.hapi_earth = { ok: true, count: earth.trajectory.length, fetched_at: generatedAt };
   } catch (error) {
-    statuses.hapi_earth = { ok: false, error: error.message, fetched_at: generatedAt };
+    try {
+      earthRetained = await retainEarthPosition();
+      statuses.hapi_earth = {
+        ok: true, count: 1, source: 'HAPI', fallback: true, retained: true,
+        warning: 'CDAWeb 暂时不可用，地球位置沿用上一份快照',
+        primary_error: error.message, fetched_at: earthRetained.fetched_at, attempted_at: generatedAt,
+      };
+    } catch (fallbackError) {
+      statuses.hapi_earth = { ok: false, error: `${error.message}; 备用快照不可用：${fallbackError.message}`, fetched_at: generatedAt };
+    }
   }
 
   const results = await mapLimit(missions, 3, async (mission) => {
@@ -261,8 +308,24 @@ async function buildMissions() {
       };
       return { ...metadata, category: 'deep', source, fetched_at: generatedAt, position, trajectory: data.trajectory, warning: data.warning };
     } catch (error) {
-      statuses[statusKey] = { ok: false, error: error.message, fetched_at: generatedAt };
-      return { ...metadata, category: 'deep', source, fetched_at: generatedAt, position: null, trajectory: [], warning: error.message };
+      if (horizons) {
+        statuses[statusKey] = { ok: false, error: error.message, fetched_at: generatedAt };
+        return { ...metadata, category: 'deep', source, fetched_at: generatedAt, position: null, trajectory: [], warning: error.message };
+      }
+      try {
+        const retained = await retainMission(mission.id);
+        statuses[statusKey] = {
+          ok: true, count: retained.trajectory.length, source: 'HAPI',
+          fallback: true, retained: true,
+          warning: 'CDAWeb 暂时不可用，位置沿用上一份快照',
+          primary_error: error.message, fetched_at: retained.fetched_at, attempted_at: generatedAt,
+          ...(mission.status ? { status: mission.status } : {}),
+        };
+        return { ...metadata, category: 'deep', source, fetched_at: retained.fetched_at, position: retained.position, trajectory: retained.trajectory, retained: true, warning: 'CDAWeb 暂时不可用，位置沿用上一份快照' };
+      } catch (fallbackError) {
+        statuses[statusKey] = { ok: false, error: `${error.message}; 备用快照不可用：${fallbackError.message}`, fetched_at: generatedAt };
+        return { ...metadata, category: 'deep', source, fetched_at: generatedAt, position: null, trajectory: [], warning: error.message };
+      }
     }
   });
 
@@ -280,7 +343,7 @@ async function buildMissions() {
 
   await writeJSON('missions.json', {
     generated_at: generatedAt,
-    earth_position: nearestPast(earth?.trajectory ?? []),
+    earth_position: earthRetained ? earthRetained.position : nearestPast(earth?.trajectory ?? []),
     missions: [...results, ...earthResults],
   });
 }
