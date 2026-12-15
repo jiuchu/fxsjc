@@ -8,15 +8,15 @@ const generatedAt = new Date().toISOString();
 const statuses = {};
 
 const missions = [
-  { id: 'voyager1', name: '旅行者 1 号', code: 'VOYAGER 1', agency: 'NASA / JPL', dataset: 'VOYAGER1_HELIO1HR_POSITION', ssc: 'voyager1', color: '#77e4f4', description: '飞越木星与土星后进入日球层顶外，是距离地球最远的人造航天器之一。' },
-  { id: 'voyager2', name: '旅行者 2 号', code: 'VOYAGER 2', agency: 'NASA / JPL', dataset: 'VOYAGER2_HELIO1HR_POSITION', ssc: 'voyager2', color: '#b5a2ff', description: '唯一近距离飞越天王星与海王星的探测器，沿不同方向离开日球层。' },
-  { id: 'newhorizons', name: '新视野号', code: 'NEW HORIZONS', agency: 'NASA / APL', dataset: 'NEW_HORIZONS_HELIO1HR_POSITION', ssc: 'newhorizons', color: '#ffc46b', description: '完成冥王星飞越后继续进入柯伊伯带，当前仍在返回日心位置档案。' },
-  { id: 'psp', name: '帕克太阳探测器', code: 'PARKER SOLAR PROBE', agency: 'NASA / APL', dataset: 'PSP_HELIO1HR_POSITION', ssc: 'parkersp', color: '#ff8f7d', description: '穿过太阳日冕进行原位观测，位置来自小时级日心星历。' },
-  { id: 'juno', name: '朱诺号', code: 'JUNO', agency: 'NASA / JPL', dataset: 'JUNO_HELIO1HR_POSITION', ssc: 'juno', color: '#f5d98b', description: '在木星附近开展极轨科学观测，本页只展示其日心位置。' },
-  { id: 'solarorbiter', name: '太阳轨道飞行器', code: 'SOLAR ORBITER', agency: 'ESA / NASA', dataset: 'SOLO_HELIO1HR_POSITION', ssc: 'solarorbiter', color: '#74e6b1', description: '靠近太阳并逐步提高轨道倾角，用于研究太阳与日球层。' },
-  { id: 'juice', name: '木星冰卫星探测器', code: 'JUICE', agency: 'ESA', dataset: 'JUICE_HELIO1HR_POSITION', ssc: 'juice', color: '#9eb7ff', description: '前往木星系统，计划详细研究木卫二、木卫三与木卫四。' },
-  { id: 'bepicolombo', name: '贝皮科伦坡号', code: 'BEPICOLOMBO', agency: 'ESA / JAXA', dataset: 'BEPICOLOMBO_HELIO1HR_POSITION', ssc: 'bepicolombo', color: '#e8b58c', description: '由 ESA 与 JAXA 合作的水星任务，由多个模块组成。' },
-  { id: 'psyche', name: '灵神星轨道器', code: 'PSYCHE', agency: 'NASA / JPL', dataset: 'PSYCHE_HELIO1HR_POSITION', ssc: 'psyche', color: '#89d8c5', description: '前往金属小行星灵神星，研究其成分与形成历史。' },
+  { id: 'voyager1', name: '旅行者 1 号', code: 'VOYAGER 1', agency: 'NASA / JPL', dataset: 'VOYAGER1_HELIO1HR_POSITION', hzDes: '-31', ssc: 'voyager1', color: '#77e4f4', description: '飞越木星与土星后进入日球层顶外，是距离地球最远的人造航天器之一。' },
+  { id: 'voyager2', name: '旅行者 2 号', code: 'VOYAGER 2', agency: 'NASA / JPL', dataset: 'VOYAGER2_HELIO1HR_POSITION', hzDes: '-32', ssc: 'voyager2', color: '#b5a2ff', description: '唯一近距离飞越天王星与海王星的探测器，沿不同方向离开日球层。' },
+  { id: 'newhorizons', name: '新视野号', code: 'NEW HORIZONS', agency: 'NASA / APL', dataset: 'NEW_HORIZONS_HELIO1HR_POSITION', hzDes: '-98', ssc: 'newhorizons', color: '#ffc46b', description: '完成冥王星飞越后继续进入柯伊伯带，当前仍在返回日心位置档案。' },
+  { id: 'psp', name: '帕克太阳探测器', code: 'PARKER SOLAR PROBE', agency: 'NASA / APL', dataset: 'PSP_HELIO1HR_POSITION', hzDes: '-96', ssc: 'parkersp', color: '#ff8f7d', description: '穿过太阳日冕进行原位观测，位置来自小时级日心星历。' },
+  { id: 'juno', name: '朱诺号', code: 'JUNO', agency: 'NASA / JPL', dataset: 'JUNO_HELIO1HR_POSITION', hzDes: '-61', ssc: 'juno', color: '#f5d98b', description: '在木星附近开展极轨科学观测，本页只展示其日心位置。' },
+  { id: 'solarorbiter', name: '太阳轨道飞行器', code: 'SOLAR ORBITER', agency: 'ESA / NASA', dataset: 'SOLO_HELIO1HR_POSITION', hzDes: '-144', ssc: 'solarorbiter', color: '#74e6b1', description: '靠近太阳并逐步提高轨道倾角，用于研究太阳与日球层。' },
+  { id: 'juice', name: '木星冰卫星探测器', code: 'JUICE', agency: 'ESA', dataset: 'JUICE_HELIO1HR_POSITION', hzDes: '-28', ssc: 'juice', color: '#9eb7ff', description: '前往木星系统，计划详细研究木卫二、木卫三与木卫四。' },
+  { id: 'bepicolombo', name: '贝皮科伦坡号', code: 'BEPICOLOMBO', agency: 'ESA / JAXA', dataset: 'BEPICOLOMBO_HELIO1HR_POSITION', hzDes: '-121', ssc: 'bepicolombo', color: '#e8b58c', description: '由 ESA 与 JAXA 合作的水星任务，由多个模块组成。' },
+  { id: 'psyche', name: '灵神星轨道器', code: 'PSYCHE', agency: 'NASA / JPL', dataset: 'PSYCHE_HELIO1HR_POSITION', hzDes: '-255', ssc: 'psyche', color: '#89d8c5', description: '前往金属小行星灵神星，研究其成分与形成历史。' },
   { id: 'maven', name: 'MAVEN', code: 'MAVEN', agency: 'NASA', source: 'NASA JPL Horizons', dataset: '-202', horizons: '-202', status: 'ended', ended_at: '2026-06-03', last_contact_at: '2025-12-06', ephemeris_end: '2026-03-01T00:58:50.815Z', horizonsWindow: ['2026-02-28', '2026-03-01 00:50'], color: '#dd8f9d', description: '研究火星大气逃逸。NASA 于 2026-06-03 宣布任务结束；本页保留 Horizons 最后公开预测轨道，不代表当前位置。' },
   { id: 'soho', name: '太阳和日球层天文台', code: 'SOHO', agency: 'ESA / NASA', source: 'NASA JPL Horizons', dataset: '-21', horizons: '-21', color: '#8fe1d3', description: '在日地 L1 附近持续观测太阳，位置来自 NASA JPL Horizons 当前小时级星历。' },
 ];
@@ -186,6 +186,23 @@ async function fetchHorizonsTrajectory(mission) {
   return { trajectory, fallback, primaryError, warning: trajectory.length ? null : 'Horizons 未返回可解析的位置记录' };
 }
 
+/* CDAWeb 超时时改用的 Horizons 备用线路。Horizons 会间歇返回整段系统公告
+   （payload.error），同一查询重试即可通过，所以按可重试错误连试三次。 */
+async function horizonsBackup(des, status) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt) await new Promise((rest) => setTimeout(rest, 4000));
+    try {
+      const data = await fetchHorizonsTrajectory({ horizons: des, status });
+      if (data.trajectory.length) return data;
+      lastError = new Error('Horizons 未返回可解析的位置记录');
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error('Horizons 未返回星历');
+}
+
 function nearestPast(points) {
   const eligible = points.filter((point) => Date.parse(point.sample_time) <= Date.now());
   return eligible.at(-1) ?? points[0] ?? null;
@@ -264,7 +281,7 @@ async function retainMission(id) {
   const previous = await retainWindow();
   const item = (previous.missions || []).find((mission) => mission.id === id);
   if (!item || !Array.isArray(item.trajectory) || item.trajectory.length < 2) throw new Error('上一份里没有这条轨迹');
-  return { trajectory: item.trajectory, position: item.position ?? null, fetched_at: previous.generated_at };
+  return { trajectory: item.trajectory, position: item.position ?? null, fetched_at: item.fetched_at ?? previous.generated_at };
 }
 
 async function retainEarthPosition() {
@@ -281,20 +298,33 @@ async function buildMissions() {
     earth = await fetchHapiTrajectory('EARTH_HELIO1HR_POSITION');
     statuses.hapi_earth = { ok: true, count: earth.trajectory.length, fetched_at: generatedAt };
   } catch (error) {
+    let hzError;
     try {
-      earthRetained = await retainEarthPosition();
+      const alt = await horizonsBackup('399');
+      earth = alt;
       statuses.hapi_earth = {
-        ok: true, count: 1, source: 'HAPI', fallback: true, retained: true,
-        warning: 'CDAWeb 暂时不可用，地球位置沿用上一份快照',
-        primary_error: error.message, fetched_at: earthRetained.fetched_at, attempted_at: generatedAt,
+        ok: true, count: alt.trajectory.length, source: 'NASA JPL Horizons', fallback: true,
+        warning: 'CDAWeb 暂时不可用，地球位置改用 NASA JPL Horizons 星历',
+        primary_error: error.message, fetched_at: generatedAt, attempted_at: generatedAt,
       };
-    } catch (fallbackError) {
-      statuses.hapi_earth = { ok: false, error: `${error.message}; 备用快照不可用：${fallbackError.message}`, fetched_at: generatedAt };
+    } catch (altError) {
+      hzError = altError.message;
+      try {
+        earthRetained = await retainEarthPosition();
+        statuses.hapi_earth = {
+          ok: true, count: 1, source: 'HAPI', fallback: true, retained: true,
+          warning: 'CDAWeb 暂时不可用，地球位置沿用上一份快照',
+          primary_error: `${error.message}; Horizons 备用线路也不可用：${hzError}`,
+          fetched_at: earthRetained.fetched_at, attempted_at: generatedAt,
+        };
+      } catch (fallbackError) {
+        statuses.hapi_earth = { ok: false, error: `${error.message}; Horizons 备用线路也不可用：${hzError}; 备用快照不可用：${fallbackError.message}`, fetched_at: generatedAt };
+      }
     }
   }
 
   const results = await mapLimit(missions, 3, async (mission) => {
-    const { horizons, horizonsWindow, ...metadata } = mission;
+    const { horizons, horizonsWindow, hzDes, ...metadata } = mission;
     const source = horizons ? 'NASA JPL Horizons' : 'HAPI';
     const statusKey = `${horizons ? 'horizons' : 'hapi'}_${mission.id}`;
     try {
@@ -312,19 +342,37 @@ async function buildMissions() {
         statuses[statusKey] = { ok: false, error: error.message, fetched_at: generatedAt };
         return { ...metadata, category: 'deep', source, fetched_at: generatedAt, position: null, trajectory: [], warning: error.message };
       }
+      let hzError;
+      if (hzDes) {
+        const hzWarning = 'CDAWeb 暂时不可用，位置改用 NASA JPL Horizons 星历';
+        try {
+          const alt = await horizonsBackup(hzDes, mission.status);
+          const position = nearestPast(alt.trajectory);
+          statuses[statusKey] = {
+            ok: Boolean(position), count: alt.trajectory.length, source: 'NASA JPL Horizons',
+            fallback: true, warning: hzWarning, primary_error: error.message,
+            fetched_at: generatedAt, attempted_at: generatedAt,
+            ...(mission.status ? { status: mission.status } : {}),
+          };
+          return { ...metadata, dataset: hzDes, category: 'deep', source: 'NASA JPL Horizons', fallback: true, fetched_at: generatedAt, position, trajectory: alt.trajectory, warning: hzWarning };
+        } catch (altError) {
+          hzError = altError.message;
+        }
+      }
+      const primaryErrorText = hzError ? `${error.message}; Horizons 备用线路也不可用：${hzError}` : error.message;
       try {
         const retained = await retainMission(mission.id);
         statuses[statusKey] = {
           ok: true, count: retained.trajectory.length, source: 'HAPI',
           fallback: true, retained: true,
           warning: 'CDAWeb 暂时不可用，位置沿用上一份快照',
-          primary_error: error.message, fetched_at: retained.fetched_at, attempted_at: generatedAt,
+          primary_error: primaryErrorText, fetched_at: retained.fetched_at, attempted_at: generatedAt,
           ...(mission.status ? { status: mission.status } : {}),
         };
         return { ...metadata, category: 'deep', source, fetched_at: retained.fetched_at, position: retained.position, trajectory: retained.trajectory, retained: true, warning: 'CDAWeb 暂时不可用，位置沿用上一份快照' };
       } catch (fallbackError) {
-        statuses[statusKey] = { ok: false, error: `${error.message}; 备用快照不可用：${fallbackError.message}`, fetched_at: generatedAt };
-        return { ...metadata, category: 'deep', source, fetched_at: generatedAt, position: null, trajectory: [], warning: error.message };
+        statuses[statusKey] = { ok: false, error: `${primaryErrorText}; 备用快照不可用：${fallbackError.message}`, fetched_at: generatedAt };
+        return { ...metadata, category: 'deep', source, fetched_at: generatedAt, position: null, trajectory: [], warning: primaryErrorText };
       }
     }
   });
