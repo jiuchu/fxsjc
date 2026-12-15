@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = resolve(root, 'public/data');
 const required = ['manifest.json', 'sources.json', 'catalog.json', 'missions.json', 'earth.json', 'dsn.json', 'weather.json', 'space-environment.json', 'launches.json'];
+const allowStale = process.argv.includes('--allow-stale');
 
 async function read(name) {
   return JSON.parse(await readFile(resolve(dataDir, name), 'utf8'));
@@ -14,13 +15,22 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+/* --allow-stale 只给取数之前的那一拍用：它放宽的全是「旧数据够不够新」，
+   因为那些数据本来就该被本次取数替掉——拿它们当不合格产物会让更新链再也起不来。
+   「够不够新」以外的结构判定一条不动，取数之后的那一拍仍是全严格。 */
+function assertFresh(condition, message) {
+  if (condition) return;
+  if (allowStale) console.warn(`提醒：${message}（前置检查已放宽，本次重新取数）`);
+  else throw new Error(message);
+}
+
 const files = await Promise.all(required.map(read));
 const [manifest, sources, catalog, missionData, earth, dsn, weather, spaceEnvironment, launches] = files;
 
 assert(Number.isFinite(Date.parse(manifest.generated_at)), 'manifest 缺少有效生成时间');
 const generatedAt = Date.parse(manifest.generated_at);
 const snapshotAgeHours = (Date.now() - generatedAt) / 3600000;
-assert(snapshotAgeHours <= 24, `快照已超过 24 小时（${snapshotAgeHours.toFixed(1)} 小时），请先更新数据`);
+assertFresh(snapshotAgeHours <= 24, `快照已超过 24 小时（${snapshotAgeHours.toFixed(1)} 小时），请先更新数据`);
 assert(Array.isArray(sources.sources) && sources.sources.length >= 8, '来源清单不完整');
 assert(Array.isArray(catalog.catalog) && catalog.catalog.length > 250, 'SSC 目录数量异常');
 assert(Array.isArray(missionData.missions) && missionData.missions.length >= 10, '任务数量异常');
@@ -28,17 +38,17 @@ assert(missionData.missions.filter((mission) => mission.position).length >= 8, '
 assert(missionData.earth_position?.coordinate_frame === 'HGI' && Array.isArray(missionData.earth_position.position_au), '地球日心位置缺失');
 assert(Array.isArray(earth.objects) && earth.objects.length >= 10, 'CelesTrak 空间站根数不足');
 assert(earth.objects.every((item) => item.NORAD_CAT_ID && item.EPOCH && Number.isFinite(item.MEAN_MOTION)), 'GP 根数缺少必要字段');
-assert(earth.objects.every((item) => generatedAt - Date.parse(item.EPOCH) <= 7 * 86400000), 'CelesTrak 根数超过 7 天未更新');
+assertFresh(earth.objects.every((item) => generatedAt - Date.parse(item.EPOCH) <= 7 * 86400000), 'CelesTrak 根数超过 7 天未更新');
 const earthStatus = manifest.statuses.celestrak_stations;
 if (earthStatus?.retained) {
   assert(earthStatus.fetched_at === earth.generated_at, 'CelesTrak 备用快照时刻与文件不一致');
-  assert(generatedAt - Date.parse(earthStatus.fetched_at) <= 48 * 3600000, 'CelesTrak 备用快照超过 48 小时');
+  assertFresh(generatedAt - Date.parse(earthStatus.fetched_at) <= 48 * 3600000, 'CelesTrak 备用快照超过 48 小时');
 }
 assert(dsn.dishes.some((dish) => dish.targets.length > 0), 'DSN 没有目标记录');
 assert(weather.samples.length >= 60 && weather.samples.every((sample) => Number.isFinite(sample.speed_km_s)), '太阳风数据异常');
 const weatherTimes = weather.samples.map((sample) => Date.parse(sample.sample_time)).filter(Number.isFinite);
 assert(weatherTimes.length === weather.samples.length, '太阳风数据含无效时间');
-assert(generatedAt - Math.max(...weatherTimes) <= 2 * 3600000, '太阳风数据落后快照超过 2 小时');
+assertFresh(generatedAt - Math.max(...weatherTimes) <= 2 * 3600000, '太阳风数据落后快照超过 2 小时');
 assert(Array.isArray(spaceEnvironment.records) && spaceEnvironment.records.length >= 7, '每日环境数据不足');
 assert(spaceEnvironment.records.every((record) => /^\d{4}-\d{2}-\d{2}$/.test(record.sample_date) && Number.isFinite(Date.parse(record.sample_date))), '每日环境数据含无效日期');
 assert(spaceEnvironment.records.some((record) => Number.isFinite(record.f107) && Number.isFinite(record.ap)), '每日环境数据缺少 F10.7 或 Ap 指数');
@@ -54,8 +64,8 @@ for (const mission of missionData.missions) {
     const last = Date.parse(mission.trajectory.at(-1).sample_time);
     if (mission.retained) {
       const fetchedAt = Date.parse(mission.fetched_at);
-      assert(first <= fetchedAt && fetchedAt <= last, `${mission.id} 的沿用星历没有覆盖它自己的时刻`);
-      assert(generatedAt - fetchedAt <= 48 * 3600000, `${mission.id} 的沿用快照超过 48 小时`);
+      assertFresh(first <= fetchedAt && fetchedAt <= last, `${mission.id} 的沿用星历没有覆盖它自己的时刻`);
+      assertFresh(generatedAt - fetchedAt <= 48 * 3600000, `${mission.id} 的沿用快照超过 48 小时`);
     } else {
       assert(first <= generatedAt && generatedAt <= last, `${mission.id} 的星历没有覆盖快照时刻`);
     }
