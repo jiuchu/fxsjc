@@ -17,28 +17,28 @@ jobs:
             TIME_TYPE: 'UT', CSV_FORMAT: 'YES',
           });
           const get = async (c) => {
-            for (let i = 1; i <= 3; i++) {
+            for (let i = 1; i <= 4; i++) {
               try {
                 const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${base(c)}`, { signal: AbortSignal.timeout(60000) });
                 const j = await r.json();
                 const res = String(j.result || '');
-                const err = String(j.error || '');
-                if (err.includes('News')) { await new Promise((s) => setTimeout(s, 3000)); continue; }
-                return { body: res.match(/Target body name:\s*(.+)/)?.[1]?.trim(), err, head: res.slice(0, 260).replace(/\s+/g, ' ') };
-              } catch (e) { return { err: 'FETCH ' + e.message }; }
+                if (String(j.error || '').includes('News')) { await new Promise((s) => setTimeout(s, 3000)); continue; }
+                return res;
+              } catch (e) { await new Promise((s) => setTimeout(s, 3000)); }
             }
-            return { err: '公告回包三次' };
+            return '';
           };
-          console.log('--- 名称原文');
-          for (const c of ['PSYCHE', 'NEW HORIZONS', '16 PSYCHE', 'PSYCHE ORBITER']) {
-            const x = await get(c);
-            console.log(`${c} :: body=${x.body || '无'} err="${String(x.err).replace(/\s+/g, ' ').slice(0, 100)}" head="${x.head}"`);
-            await new Promise((s) => setTimeout(s, 2000));
-          }
-          console.log('--- 编号扫描');
-          for (const c of ['-42', '-43', '-44', '-45', '-46', '-47', '-48', '-49', '-50', '-51', '-52', '-98', '-99', '-100', '-101', '-102', '-235', '-236', '-237', '-248', '-249', '-250']) {
-            const x = await get(c);
-            console.log(`${c} :: ${x.body || String(x.err).replace(/\s+/g, ' ').slice(0, 70)}`);
-            await new Promise((s) => setTimeout(s, 1200));
+          const amb = await get('PSYCHE');
+          console.log('=== PSYCHE 歧义清单');
+          console.log(amb.slice(0, 1400).replace(/\r/g, ''));
+          console.log('=== 八个编号预检');
+          for (const [id, des] of [['voyager1', '-31'], ['voyager2', '-32'], ['newhorizons', '-98'], ['psp', '-96'], ['juno', '-61'], ['solarorbiter', '-144'], ['juice', '-28'], ['bepicolombo', '-121']]) {
+            const res = await get(des);
+            const body = res.match(/Target body name:\s*(.+)/)?.[1]?.trim();
+            const rows = (res.match(/\$\$SOE([\s\S]*?)\$\$EOE/)?.[1] || '').trim().split(/\r?\n/).filter((l) => /,\s*\d{4}-[A-Za-z]{3}-/.test(l));
+            const c2 = rows.at(-1)?.split(',').map((x) => x.trim());
+            const au = c2 ? Math.hypot(Number(c2[1]), Number(c2[2]), Number(c2[3])).toFixed(2) : '-';
+            console.log(`${id} ${des} :: body=${body || '无'} rows=${rows.length} 末点日心距=${au}AU`);
+            await new Promise((s) => setTimeout(s, 1500));
           }
           EOF
