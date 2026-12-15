@@ -10,32 +10,35 @@ jobs:
       - name: 只读查询 Horizons
         run: |
           node --input-type=module <<'EOF'
-          const q = async (c) => {
-            const p = new URLSearchParams({
-              format: 'json', COMMAND: `'${c}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
-              CENTER: '@sun', START_TIME: '2026-12-15 00:00', STOP_TIME: '2026-12-15 02:00', STEP_SIZE: '1 h',
-              REF_PLANE: 'ECLIPTIC', REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', VEC_TABLE: '2', VEC_CORR: 'NONE',
-              TIME_TYPE: 'UT', CSV_FORMAT: 'YES',
-            });
+          const base = (c) => new URLSearchParams({
+            format: 'json', COMMAND: `'${c}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
+            CENTER: '@sun', START_TIME: '2026-12-15 00:00', STOP_TIME: '2026-12-15 02:00', STEP_SIZE: '1 h',
+            REF_PLANE: 'ECLIPTIC', REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', VEC_TABLE: '2', VEC_CORR: 'NONE',
+            TIME_TYPE: 'UT', CSV_FORMAT: 'YES',
+          });
+          const get = async (c) => {
             for (let i = 1; i <= 3; i++) {
               try {
-                const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${p}`, { signal: AbortSignal.timeout(60000) });
+                const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${base(c)}`, { signal: AbortSignal.timeout(60000) });
                 const j = await r.json();
                 const res = String(j.result || '');
-                const body = res.match(/Target body name:\s*(.+)/)?.[1]?.trim();
-                if (body) {
-                  const rows = (res.match(/\$\$SOE([\s\S]*?)\$\$EOE/)?.[1] || '').trim().split(/\r?\n/).filter((l) => /,\s*\d{4}-[A-Za-z]{3}-/.test(l));
-                  const c2 = rows.at(-1)?.split(',').map((x) => x.trim());
-                  return `body="${body}" rows=${rows.length} 日心距=${c2 ? Math.hypot(Number(c2[1]), Number(c2[2]), Number(c2[3])).toFixed(2) : '-'}AU`;
-                }
-                if (!String(j.error || '').includes('News')) return `无正文 err="${String(j.error || res.slice(0, 90)).replace(/\s+/g, ' ')}"`;
-              } catch (e) { return `FAILED ${e.message}`; }
-              await new Promise((s) => setTimeout(s, 2500));
+                const err = String(j.error || '');
+                if (err.includes('News')) { await new Promise((s) => setTimeout(s, 3000)); continue; }
+                return { body: res.match(/Target body name:\s*(.+)/)?.[1]?.trim(), err, head: res.slice(0, 260).replace(/\s+/g, ' ') };
+              } catch (e) { return { err: 'FETCH ' + e.message }; }
             }
-            return '三次都撞公告回包';
+            return { err: '公告回包三次' };
           };
-          for (const c of ['-33', '-34', '-35', '-37', '-38', '-39', '-40', '-41', '-238', '-243', '-244', '-245', '-246', '-247']) {
-            console.log(`${c} :: ${await q(c)}`);
+          console.log('--- 名称原文');
+          for (const c of ['PSYCHE', 'NEW HORIZONS', '16 PSYCHE', 'PSYCHE ORBITER']) {
+            const x = await get(c);
+            console.log(`${c} :: body=${x.body || '无'} err="${String(x.err).replace(/\s+/g, ' ').slice(0, 100)}" head="${x.head}"`);
             await new Promise((s) => setTimeout(s, 2000));
+          }
+          console.log('--- 编号扫描');
+          for (const c of ['-42', '-43', '-44', '-45', '-46', '-47', '-48', '-49', '-50', '-51', '-52', '-98', '-99', '-100', '-101', '-102', '-235', '-236', '-237', '-248', '-249', '-250']) {
+            const x = await get(c);
+            console.log(`${c} :: ${x.body || String(x.err).replace(/\s+/g, ' ').slice(0, 70)}`);
+            await new Promise((s) => setTimeout(s, 1200));
           }
           EOF
