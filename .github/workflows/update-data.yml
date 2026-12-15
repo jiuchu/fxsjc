@@ -34,7 +34,7 @@ jobs:
         run: npm ci
 
       - name: 检查现有快照
-        run: npm run check:data
+        run: npm run check:data -- --allow-stale
 
       - name: 更新数据快照
         run: npm run update:data
