@@ -208,6 +208,23 @@ function nearestPast(points) {
   return eligible.at(-1) ?? points[0] ?? null;
 }
 
+/* sscweb.gsfc.nasa.gov 从 Actions runner 出口间歇性连不上（12-15 三拍里两拍全红），
+   而它一红就把整拍的提交掐掉，所以 SSC 的两处取数都按分钟级窗口重试。 */
+async function retrySSC(label, work, rounds = 3) {
+  let lastError;
+  for (let round = 0; round < rounds; round += 1) {
+    if (round) await new Promise((rest) => setTimeout(rest, 20000));
+    try {
+      const out = await work();
+      if (out?.length) return out;
+      lastError = new Error(`${label} 未返回记录`);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error(`${label} 取数失败`);
+}
+
 async function fetchSSCPositions(id) {
   const start = new Date(Date.now() - 30 * 60000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const end = new Date(Date.now() + 30 * 60000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -379,7 +396,7 @@ async function buildMissions() {
 
   const earthResults = await mapLimit(earthMissions, 2, async (mission) => {
     try {
-      const trajectory = await fetchSSCPositions(mission.ssc);
+      const trajectory = await retrySSC(mission.name, () => fetchSSCPositions(mission.ssc));
       const position = nearestPast(trajectory);
       statuses[`ssc_${mission.id}`] = { ok: Boolean(position), count: trajectory.length, fetched_at: generatedAt };
       return { ...mission, category: 'earth', source: 'SSC', dataset: mission.ssc, fetched_at: generatedAt, position, trajectory, warning: position ? null : 'SSC 未返回位置' };
@@ -398,8 +415,10 @@ async function buildMissions() {
 
 async function buildCatalog() {
   try {
-    const payload = await fetchJSON('https://sscweb.gsfc.nasa.gov/WS/sscr/2/observatories', { headers: { Accept: 'application/json', Origin: 'https://jiuchu.github.io' } });
-    const entries = payload?.[1]?.Observatory?.[1] ?? [];
+    const entries = await retrySSC('SSC 目录', async () => {
+      const got = await fetchJSON('https://sscweb.gsfc.nasa.gov/WS/sscr/2/observatories', { headers: { Accept: 'application/json', Origin: 'https://jiuchu.github.io' } });
+      return got?.[1]?.Observatory?.[1] ?? [];
+    });
     const catalog = entries.map((entry) => {
       const item = entry?.[1] ?? {};
       const resource = typedValue(item.ResourceId);
