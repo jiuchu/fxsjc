@@ -12,23 +12,30 @@ jobs:
           node --input-type=module <<'EOF'
           const q = async (c) => {
             const p = new URLSearchParams({
-              format: 'json', COMMAND: `'${c}'`, OBJ_DATA: 'YES', EPHEM_TYPE: 'OBSERVER',
-              CENTER: '500@10', START_TIME: '2026-12-15 00:00', STOP_TIME: '2026-12-15 01:00', STEP_SIZE: '1 h',
+              format: 'json', COMMAND: `'${c}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
+              CENTER: '@sun', START_TIME: '2026-12-15 00:00', STOP_TIME: '2026-12-15 02:00', STEP_SIZE: '1 h',
+              REF_PLANE: 'ECLIPTIC', REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', VEC_TABLE: '2', VEC_CORR: 'NONE',
+              TIME_TYPE: 'UT', CSV_FORMAT: 'YES',
             });
-            const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${p}`, { signal: AbortSignal.timeout(60000) });
-            const j = await r.json();
-            return { body: String(j.result || '').match(/Target body name:\s*(.+)/)?.[1]?.trim(), err: String(j.error || '').replace(/\s+/g, ' ').slice(0, 120) };
+            for (let i = 1; i <= 3; i++) {
+              try {
+                const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${p}`, { signal: AbortSignal.timeout(60000) });
+                const j = await r.json();
+                const res = String(j.result || '');
+                const body = res.match(/Target body name:\s*(.+)/)?.[1]?.trim();
+                if (body) {
+                  const rows = (res.match(/\$\$SOE([\s\S]*?)\$\$EOE/)?.[1] || '').trim().split(/\r?\n/).filter((l) => /,\s*\d{4}-[A-Za-z]{3}-/.test(l));
+                  const c2 = rows.at(-1)?.split(',').map((x) => x.trim());
+                  return `body="${body}" rows=${rows.length} 日心距=${c2 ? Math.hypot(Number(c2[1]), Number(c2[2]), Number(c2[3])).toFixed(2) : '-'}AU`;
+                }
+                if (!String(j.error || '').includes('News')) return `无正文 err="${String(j.error || res.slice(0, 90)).replace(/\s+/g, ' ')}"`;
+              } catch (e) { return `FAILED ${e.message}`; }
+              await new Promise((s) => setTimeout(s, 2500));
+            }
+            return '三次都撞公告回包';
           };
-          console.log('--- 名称报错原文');
-          for (const c of ['JUNO', 'PSYCHE', 'NEW HORIZONS']) {
-            const { body, err } = await q(c);
-            console.log(`${c} :: body=${body || '无'} err="${err}"`);
-            await new Promise((s) => setTimeout(s, 1500));
-          }
-          console.log('--- 候选负编号');
-          for (const c of ['-33', '-34', '-35', '-36', '-61', '-62', '-238', '-239', '-240', '-241', '-242', '-98']) {
-            const { body } = await q(c);
-            console.log(`${c} :: ${body || '无'}`);
-            await new Promise((s) => setTimeout(s, 1500));
+          for (const c of ['-33', '-34', '-35', '-37', '-38', '-39', '-40', '-41', '-238', '-243', '-244', '-245', '-246', '-247']) {
+            console.log(`${c} :: ${await q(c)}`);
+            await new Promise((s) => setTimeout(s, 2000));
           }
           EOF
