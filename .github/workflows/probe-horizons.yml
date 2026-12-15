@@ -10,27 +10,29 @@ jobs:
       - name: 只读查询 Horizons
         run: |
           node --input-type=module <<'EOF'
-          const names = ['VOYAGER 1', 'VOYAGER 2', 'NEW HORIZONS', 'PARKER SOLAR PROBE', 'JUNO', 'SOLAR ORBITER', 'JUICE', 'BEPICOLOMBO', 'PSYCHE'];
-          const st = '2026-12-15 00:00';
-          const en = '2026-12-15 06:00';
-          for (const n of names) {
+          const cmds = ['-21', 'VOYAGER 1', 'VOYAGER 2', 'NEW HORIZONS', 'PARKER SOLAR PROBE', 'JUNO', 'SOLAR ORBITER', 'JUICE', 'BEPICOLOMBO', 'PSYCHE'];
+          for (const c of cmds) {
             const p = new URLSearchParams({
-              format: 'json', COMMAND: `'${n}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
-              CENTER: '@sun', START_TIME: st, STOP_TIME: en, STEP_SIZE: '1 h', REF_PLANE: 'ECLIPTIC',
-              REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', VEC_TABLE: '2', VEC_CORR: 'NONE', TIME_TYPE: 'UT',
+              format: 'json', COMMAND: `'${c}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
+              CENTER: '@sun', START_TIME: '2026-12-15 00:00', STOP_TIME: '2026-12-15 06:00', STEP_SIZE: '1 h',
+              REF_PLANE: 'ECLIPTIC', REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', VEC_TABLE: '2', VEC_CORR: 'NONE', TIME_TYPE: 'UT',
             });
-            let line;
+            let out;
             try {
               const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${p}`, { signal: AbortSignal.timeout(60000) });
               const j = await r.json();
-              if (j.reply) { line = `AMBIGUOUS/ERROR: ${String(j.reply).replace(/\s+/g, ' ').slice(0, 160)}`; }
+              if (j.error) { out = `ERROR: ${String(j.error).replace(/\s+/g, ' ').slice(0, 200)}`; }
               else {
-                const rows = (j.ephem?.data || []).filter((l) => /^\d{4}-/.test(l));
-                const last = rows.at(-1)?.split('|');
-                const au = last ? Math.hypot(+last[5], +last[6], +last[7]).toFixed(3) : '-';
-                line = `desc="${j.stepinfo?.targetdesc}" rows=${rows.length} 日心距=${au}AU 末=${last?.[0]}`;
+                const res = String(j.result || '');
+                const sig = j.signature?.source;
+                const desc = res.match(/^\s*(-?\d+)\s+([^\n]*\((?:SPACECRAFT|ASTEROID|COMET|PLANET|SATELLITE)\)[^\n]*)$/m);
+                const block = res.match(/\$\$SOE([\s\S]*?)\$\$EOE/)?.[1];
+                const rows = (block || '').trim().split(/\r?\n/).filter((l) => /^\s*\d+,/.test(l));
+                const last = rows.at(-1)?.split(',').map((x) => x.trim());
+                const au = last ? Math.hypot(Number(last[1]), Number(last[2]), Number(last[3])).toFixed(3) : '-';
+                out = `sig=${sig} 身份="${desc ? desc[2].trim() : '未匹配'}" des=${desc?.[1]} rows=${rows.length} 末点日心距=${au}AU`;
               }
-            } catch (e) { line = `FAILED: ${e.message}`; }
-            console.log(`${n} :: ${line}`);
+            } catch (e) { out = `FAILED: ${e.message}`; }
+            console.log(`${c} :: ${out}`);
           }
           EOF
