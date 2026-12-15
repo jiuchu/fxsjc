@@ -10,28 +10,32 @@ jobs:
       - name: 只读查询 Horizons
         run: |
           node --input-type=module <<'EOF'
-          const cmds = ['-21', 'VOYAGER 1', 'VOYAGER 2', 'NEW HORIZONS', 'PARKER SOLAR PROBE', 'JUNO', 'SOLAR ORBITER', 'JUICE', 'BEPICOLOMBO', 'PSYCHE'];
+          const cmds = ['NEW HORIZONS', 'JUNO', 'PSYCHE', '31', '35', '61', '238'];
           for (const c of cmds) {
-            const p = new URLSearchParams({
-              format: 'json', COMMAND: `'${c}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
-              CENTER: '@sun', START_TIME: '2026-12-15 00:00', STOP_TIME: '2026-12-15 06:00', STEP_SIZE: '1 h',
-              REF_PLANE: 'ECLIPTIC', REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', VEC_TABLE: '2', VEC_CORR: 'NONE',
-              TIME_TYPE: 'UT', CSV_FORMAT: 'YES',
-            });
-            let out;
-            try {
-              const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${p}`, { signal: AbortSignal.timeout(60000) });
-              const j = await r.json();
-              if (j.error) { out = `ERROR: ${String(j.error).replace(/\s+/g, ' ').slice(0, 160)}`; }
-              else {
+            let out = '无结果';
+            for (let attempt = 1; attempt <= 3; attempt++) {
+              const p = new URLSearchParams({
+                format: 'json', COMMAND: `'${c}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
+                CENTER: '@sun', START_TIME: '2026-12-15 00:00', STOP_TIME: '2026-12-15 06:00', STEP_SIZE: '1 h',
+                REF_PLANE: 'ECLIPTIC', REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', VEC_TABLE: '2', VEC_CORR: 'NONE',
+                TIME_TYPE: 'UT', CSV_FORMAT: 'YES',
+              });
+              try {
+                const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${p}`, { signal: AbortSignal.timeout(60000) });
+                const j = await r.json();
                 const res = String(j.result || '');
                 const body = res.match(/Target body name:\s*(.+)/)?.[1]?.trim();
-                const rows = (res.match(/\$\$SOE([\s\S]*?)\$\$EOE/)?.[1] || '').trim().split(/\r?\n/).filter((l) => /^\d{4}-/.test(l));
-                const cells = rows.at(-1)?.split(',').map((x) => x.trim());
-                const au = cells ? Math.hypot(Number(cells[1]), Number(cells[2]), Number(cells[3])).toFixed(3) : '-';
-                out = `body="${body}" rows=${rows.length} 末点日心距=${au}AU 末=${cells?.[0]}`;
-              }
-            } catch (e) { out = `FAILED: ${e.message}`; }
+                const rows = (res.match(/\$\$SOE([\s\S]*?)\$\$EOE/)?.[1] || '').trim().split(/\r?\n/).filter((l) => /,\s*\d{4}-[A-Za-z]{3}-/.test(l));
+                if (body && rows.length) {
+                  const cells = rows.at(-1).split(',').map((x) => x.trim());
+                  const au = Math.hypot(Number(cells[1]), Number(cells[2]), Number(cells[3])).toFixed(3);
+                  out = `body="${body}" rows=${rows.length} 末=${cells[0]} 日心距=${au}AU (第${attempt}次)`;
+                  break;
+                }
+                out = `第${attempt}次无正文: err="${String(j.error || '').replace(/\s+/g, ' ').slice(0, 70)}" body=${body || '无'}`;
+              } catch (e) { out = `第${attempt}次 FAILED: ${e.message}`; }
+              await new Promise((s) => setTimeout(s, 3000));
+            }
             console.log(`${c} :: ${out}`);
           }
           EOF
