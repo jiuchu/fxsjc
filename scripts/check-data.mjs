@@ -44,7 +44,9 @@ if (earthStatus?.retained) {
   assert(earthStatus.fetched_at === earth.generated_at, 'CelesTrak 备用快照时刻与文件不一致');
   assertFresh(generatedAt - Date.parse(earthStatus.fetched_at) <= 48 * 3600000, 'CelesTrak 备用快照超过 48 小时');
 }
-assert(dsn.dishes.some((dish) => dish.targets.length > 0), 'DSN 没有目标记录');
+const dsnTargets = dsn.dishes.reduce((total, dish) => total + (dish.targets?.length ?? 0), 0);
+assert(Array.isArray(dsn.dishes) && dsn.dishes.length > 0, 'DSN 天线清单为空');
+if (!dsnTargets) assert(dsn.dishes.some((dish) => String(dish.activity ?? '').trim()), 'DSN 既无目标也无维护说明，判定为解析失败');
 assert(weather.samples.length >= 60 && weather.samples.every((sample) => Number.isFinite(sample.speed_km_s)), '太阳风数据异常');
 const weatherTimes = weather.samples.map((sample) => Date.parse(sample.sample_time)).filter(Number.isFinite);
 assert(weatherTimes.length === weather.samples.length, '太阳风数据含无效时间');
@@ -83,6 +85,7 @@ for (const mission of missionData.missions) {
 }
 
 const warnings = [];
+if (!dsnTargets) warnings.push('DSN 当前没有排程目标，天线全部处于维护状态');
 const failedSources = Object.entries(manifest.statuses ?? {}).filter(([, status]) => status && !status.ok).map(([key]) => key);
 if (failedSources.length) warnings.push(`可选源异常：${failedSources.join('、')}`);
 if (Number.isFinite(launches.upstream_count) && launches.upstream_count > launches.launches.length) {
