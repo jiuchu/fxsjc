@@ -138,6 +138,21 @@ function dsnForMission(mission) {
   return null;
 }
 
+// 超过一小时就不给数：拿不同时刻的两个矢量作差，算出来的距离谁也对不上。
+function modelRangeFor(mission, point) {
+  const earth = state.missionData.earth_position;
+  if (!dsnCodes[mission?.id] || mission?.status === 'ended') return null;
+  if (point?.coordinate_frame !== 'HGI' || !Array.isArray(point.position_au) || !Array.isArray(earth?.position_au)) return null;
+  const span = Math.abs(Date.parse(point.sample_time) - Date.parse(earth.sample_time));
+  if (!Number.isFinite(span) || span > 3600000) return null;
+  const km = Math.hypot(
+    point.position_au[0] - earth.position_au[0],
+    point.position_au[1] - earth.position_au[1],
+    point.position_au[2] - earth.position_au[2],
+  ) * 149597870.7;
+  return Number.isFinite(km) ? { distance_km: km } : null;
+}
+
 function updateDetailToggle() {
   const open = $('#detail-panel').classList.contains('has-selection') || $('#detail-panel').classList.contains('open');
   $('#detail-toggle').setAttribute('aria-expanded', String(open));
@@ -163,7 +178,10 @@ function renderDetail() {
     return;
   }
   state.selectedPoint = targetPoint(target);
-  $('#detail-content').innerHTML = renderMissionDetail(target, state.selectedPoint, { dsn: dsnForMission(target) });
+  const dsn = dsnForMission(target);
+  $('#detail-content').innerHTML = renderMissionDetail(target, state.selectedPoint, {
+    dsn, model: dsn ? null : modelRangeFor(target, state.selectedPoint),
+  });
   $('#detail-panel').classList.toggle('has-selection', Boolean(target));
   updateDetailToggle();
 }

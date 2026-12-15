@@ -181,6 +181,10 @@ export function renderMissionDetail(mission, point, options = {}) {
     rows.push(['通信距离', formatDistanceKm(options.dsn.distance_km)]);
     rows.push(['往返光行时', formatLightTime(options.dsn.round_trip_seconds)]);
     rows.push(['地面站', `DSS-${options.dsn.dish.id} · ${options.dsn.dish.location}`]);
+  } else if (options.model) {
+    rows.push(['地心距离 · 星历推算', formatDistanceKm(options.model.distance_km)]);
+    rows.push(['单程光行时 · 推算', formatLightTime(options.model.distance_km / 299792.458)]);
+    rows.push(['推算口径', '同一批星历的日心矢量减地球矢量，不是 DSN 天线实测']);
   }
   const warning = mission.warning ? `<div class="detail-section"><h3>数据状态</h3><p style="margin:0;color:#ffc46b;font-size:10px;line-height:1.8">${escapeHTML(mission.warning)}</p></div>` : '';
   const endedNotice = isEnded ? '<div class="detail-section"><h3>任务状态</h3><p style="margin:0;color:#dd8f9d;font-size:10px;line-height:1.8">最后公开预测轨道截至 2026-03-01；最后通信为 2025-12-06。当前位置不再更新。</p></div>' : '';
