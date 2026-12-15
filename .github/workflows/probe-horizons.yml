@@ -1,0 +1,36 @@
+name: 探测 Horizons 目标号
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 只读查询 Horizons
+        run: |
+          node --input-type=module <<'EOF'
+          const names = ['VOYAGER 1', 'VOYAGER 2', 'NEW HORIZONS', 'PARKER SOLAR PROBE', 'JUNO', 'SOLAR ORBITER', 'JUICE', 'BEPICOLOMBO', 'PSYCHE'];
+          const st = '2026-12-15 00:00';
+          const en = '2026-12-15 06:00';
+          for (const n of names) {
+            const p = new URLSearchParams({
+              format: 'json', COMMAND: `'${n}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
+              CENTER: '@sun', START_TIME: st, STOP_TIME: en, STEP_SIZE: '1 h', REF_PLANE: 'ECLIPTIC',
+              REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', VEC_TABLE: '2', VEC_CORR: 'NONE', TIME_TYPE: 'UT',
+            });
+            let line;
+            try {
+              const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${p}`, { signal: AbortSignal.timeout(60000) });
+              const j = await r.json();
+              if (j.reply) { line = `AMBIGUOUS/ERROR: ${String(j.reply).replace(/\s+/g, ' ').slice(0, 160)}`; }
+              else {
+                const rows = (j.ephem?.data || []).filter((l) => /^\d{4}-/.test(l));
+                const last = rows.at(-1)?.split('|');
+                const au = last ? Math.hypot(+last[5], +last[6], +last[7]).toFixed(3) : '-';
+                line = `desc="${j.stepinfo?.targetdesc}" rows=${rows.length} 日心距=${au}AU 末=${last?.[0]}`;
+              }
+            } catch (e) { line = `FAILED: ${e.message}`; }
+            console.log(`${n} :: ${line}`);
+          }
+          EOF
