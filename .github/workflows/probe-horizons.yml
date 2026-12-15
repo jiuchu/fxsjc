@@ -10,32 +10,25 @@ jobs:
       - name: 只读查询 Horizons
         run: |
           node --input-type=module <<'EOF'
-          const cmds = ['NEW HORIZONS', 'JUNO', 'PSYCHE', '31', '35', '61', '238'];
-          for (const c of cmds) {
-            let out = '无结果';
-            for (let attempt = 1; attempt <= 3; attempt++) {
-              const p = new URLSearchParams({
-                format: 'json', COMMAND: `'${c}'`, OBJ_DATA: 'NO', MAKE_EPHEM: 'YES', EPHEM_TYPE: 'VECTORS',
-                CENTER: '@sun', START_TIME: '2026-12-15 00:00', STOP_TIME: '2026-12-15 06:00', STEP_SIZE: '1 h',
-                REF_PLANE: 'ECLIPTIC', REF_SYSTEM: 'J2000', OUT_UNITS: 'AU-D', VEC_TABLE: '2', VEC_CORR: 'NONE',
-                TIME_TYPE: 'UT', CSV_FORMAT: 'YES',
-              });
-              try {
-                const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${p}`, { signal: AbortSignal.timeout(60000) });
-                const j = await r.json();
-                const res = String(j.result || '');
-                const body = res.match(/Target body name:\s*(.+)/)?.[1]?.trim();
-                const rows = (res.match(/\$\$SOE([\s\S]*?)\$\$EOE/)?.[1] || '').trim().split(/\r?\n/).filter((l) => /,\s*\d{4}-[A-Za-z]{3}-/.test(l));
-                if (body && rows.length) {
-                  const cells = rows.at(-1).split(',').map((x) => x.trim());
-                  const au = Math.hypot(Number(cells[1]), Number(cells[2]), Number(cells[3])).toFixed(3);
-                  out = `body="${body}" rows=${rows.length} 末=${cells[0]} 日心距=${au}AU (第${attempt}次)`;
-                  break;
-                }
-                out = `第${attempt}次无正文: err="${String(j.error || '').replace(/\s+/g, ' ').slice(0, 70)}" body=${body || '无'}`;
-              } catch (e) { out = `第${attempt}次 FAILED: ${e.message}`; }
-              await new Promise((s) => setTimeout(s, 3000));
-            }
-            console.log(`${c} :: ${out}`);
+          const q = async (c) => {
+            const p = new URLSearchParams({
+              format: 'json', COMMAND: `'${c}'`, OBJ_DATA: 'YES', EPHEM_TYPE: 'OBSERVER',
+              CENTER: '500@10', START_TIME: '2026-12-15 00:00', STOP_TIME: '2026-12-15 01:00', STEP_SIZE: '1 h',
+            });
+            const r = await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${p}`, { signal: AbortSignal.timeout(60000) });
+            const j = await r.json();
+            return { body: String(j.result || '').match(/Target body name:\s*(.+)/)?.[1]?.trim(), err: String(j.error || '').replace(/\s+/g, ' ').slice(0, 120) };
+          };
+          console.log('--- 名称报错原文');
+          for (const c of ['JUNO', 'PSYCHE', 'NEW HORIZONS']) {
+            const { body, err } = await q(c);
+            console.log(`${c} :: body=${body || '无'} err="${err}"`);
+            await new Promise((s) => setTimeout(s, 1500));
+          }
+          console.log('--- 候选负编号');
+          for (const c of ['-33', '-34', '-35', '-36', '-61', '-62', '-238', '-239', '-240', '-241', '-242', '-98']) {
+            const { body } = await q(c);
+            console.log(`${c} :: ${body || '无'}`);
+            await new Promise((s) => setTimeout(s, 1500));
           }
           EOF
